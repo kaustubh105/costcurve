@@ -2,7 +2,7 @@
  * background.js - CostCurve Service Worker
  */
 
-import { saveRecords }      from "./storage.js";
+import { saveRecords, removeOrders } from "./storage.js";
 import { getAdapterForUrl } from "./adapters/registry.js";
 import { CostcoAdapter }    from "./adapters/costco.adapter.js";
 import { CpauAdapter }      from "./adapters/cpau.adapter.js";
@@ -164,8 +164,15 @@ async function saveAmazonRecords(raws) {
   const adapter = new AmazonAdapter();
   const records = raws.map((raw) => adapter.normalizeRecord(raw));
   const isWF    = (r) => (r.storeName || "").toLowerCase().includes("whole foods");
-  const amazon  = await saveRecords("amazon", "Amazon", records.filter((r) => !isWF(r)));
-  const wf      = await saveRecords("wholefoods", "Whole Foods Market", records.filter(isWF));
+  const amazonRecords = records.filter((r) => !isWF(r));
+  const wfRecords     = records.filter(isWF);
+  const amazon = await saveRecords("amazon", "Amazon", amazonRecords);
+  const wf     = await saveRecords("wholefoods", "Whole Foods Market", wfRecords);
+
+  // Earlier versions filed Amazon orders under Whole Foods; drop those copies
+  const orderIds = (list) => list.map((r) => r.metadata.orderId);
+  await removeOrders("wholefoods", orderIds(amazonRecords));
+  await removeOrders("amazon", orderIds(wfRecords));
   return { added: amazon.added + wf.added, updated: amazon.updated + wf.updated };
 }
 

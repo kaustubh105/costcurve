@@ -19,7 +19,7 @@
   function parsePrice(str) {
     if (!str) return 0;
     var m = String(str).match(/([\d,]+\.?\d*)/);
-    return m ? parseFloat(m[1].replace(",", "")) : 0;
+    return m ? parseFloat(m[1].replace(/,/g, "")) : 0;
   }
 
   function parseDate(str) {
@@ -67,24 +67,18 @@
     });
 
     var nextLink = doc.querySelector(".a-pagination .a-last:not(.a-disabled) a");
-    var nextStartIndex = null;
-    if (nextLink) {
-      var m = (nextLink.href || "").match(/startIndex=(\d+)/);
-      if (m) nextStartIndex = parseInt(m[1], 10);
-    }
+    var nextUrl = nextLink ? new URL(nextLink.getAttribute("href"), "https://www.amazon.com").href : null;
 
-    return { orders: orders, nextStartIndex: nextStartIndex };
+    return { orders: orders, nextUrl: nextUrl };
   }
 
   async function fetchOrdersForYear(year) {
     var allOrders = [];
-    var startIndex = null;
-    var page = 0;
+    var url = "https://www.amazon.com/your-orders/orders?timeFilter=year-" + year;
+    var seenUrls = {};
 
-    do {
-      var url = "https://www.amazon.com/your-orders/orders?timeFilter=year-" + year;
-      if (startIndex !== null) url += "&startIndex=" + startIndex;
-
+    while (url && !seenUrls[url]) {
+      seenUrls[url] = true;
       var res = await fetch(url, { credentials: "include" });
       if (!res.ok) throw new Error("Amazon orders list error " + res.status + " for year " + year);
       var html = await res.text();
@@ -95,11 +89,9 @@
       var result = parseOrderListHtml(html);
 
       allOrders = allOrders.concat(result.orders);
-      startIndex = result.nextStartIndex;
-      page++;
-
-      if (startIndex !== null) await delay(300);
-    } while (startIndex !== null && page < 20);
+      url = result.nextUrl;
+      if (url) await delay(300);
+    }
 
     return allOrders;
   }
@@ -109,25 +101,48 @@
   function parseOrderDetailHtml(html, orderId) {
     var doc = new DOMParser().parseFromString(html, "text/html");
 
-    var storeEl = Array.from(doc.querySelectorAll("span,h1,h2,h3")).find(function(el) {
-      return el.textContent.includes("Whole Foods") || el.textContent.includes("Purchased at");
+    // The site menu mentions Whole Foods on every page, so match the order's own heading
+    var isWholeFoods = Array.from(doc.querySelectorAll("h1,h2,h3,h4,span")).some(function(el) {
+      return /^\s*Purchased at Whole Foods/.test(el.textContent);
     });
-    var storeName = storeEl ? storeEl.textContent.trim().replace(/\s+/g, " ") : "Amazon";
 
-    var dateEl = Array.from(doc.querySelectorAll("span")).find(function(el) {
-      return /\w+ \d+, \d{4}/.test(el.textContent.trim()) && el.textContent.trim().length < 40;
+    var totalLabel = Array.from(doc.querySelectorAll("span,td,div")).find(function(el) {
+      return /^(Grand|Order) Total:?$/.test(el.textContent.trim());
     });
-    var dateStr = dateEl ? dateEl.textContent.trim() : null;
+    var totalRow = totalLabel && totalLabel.closest("tr, .od-line-item-row, .a-row");
+    var totalMatch = totalRow && totalRow.textContent.match(/\$[\d,]+\.\d{2}/);
 
-    var totalLabel = Array.from(doc.querySelectorAll("*")).find(function(el) {
-      var t = el.textContent.trim();
-      return (t === "Grand Total" || t === "Order Total") &&
-        [...el.childNodes].some(function(n) { return n.nodeType === 3; });
-    });
-    var totalRow = totalLabel && (totalLabel.closest("tr") || totalLabel.parentElement);
-    var totalEl = totalRow && (totalRow.querySelector(".a-text-right, .a-right, td:last-child, span:last-child"));
-    var totalStr = totalEl ? totalEl.textContent.trim() : null;
+    return {
+      orderId: orderId,
+      totalStr: totalMatch ? totalMatch[0] : null,
+      storeName: isWholeFoods ? "Whole Foods Market" : "Amazon",
+      items: parseShippedItems(doc).concat(parseInStoreItems(doc)),
+    };
+  }
 
+  // Regular Amazon orders: each part of an item is tagged with data-component
+  function parseShippedItems(doc) {
+    return Array.from(doc.querySelectorAll('[data-component="itemTitle"]')).map(function(titleEl) {
+      var row = titleEl.closest(".a-fixed-left-grid") || titleEl.closest('[data-component="purchasedItems"]');
+      var name = titleEl.textContent.trim().replace(/\s+/g, " ").substring(0, 150);
+      if (!row || !name) return null;
+
+      var priceEl = row.querySelector('[data-component="unitPrice"]');
+      var priceMatch = priceEl && priceEl.textContent.match(/\$([\d,]+\.\d{2})/);
+      var price = priceMatch ? parsePrice(priceMatch[1]) : 0;
+      if (price <= 0) return null;
+
+      // Quantity is only shown when it is more than one
+      var qtyEl = row.querySelector('.od-item-view-qty, [data-component="quantity"]');
+      var qtyMatch = qtyEl && qtyEl.textContent.match(/\d+/);
+      var qty = qtyMatch ? parseInt(qtyMatch[0], 10) : 1;
+
+      return { name: name, price: price, qty: qty, unit: "each", lineTotal: price * qty };
+    }).filter(Boolean);
+  }
+
+  // Whole Foods in-store orders: "Qty: 1", "Qty: 0.42 lb", "Qty: 0.73 @ $8.99/lb"
+  function parseInStoreItems(doc) {
     var allEls = Array.from(doc.querySelectorAll("*"));
     var qtyEls = allEls.filter(function(el) {
       return [...el.childNodes].some(function(n) {
@@ -135,7 +150,7 @@
       });
     });
 
-    var items = qtyEls.map(function(qtyEl) {
+    return qtyEls.map(function(qtyEl) {
       try {
         var itemSection = qtyEl.parentElement && qtyEl.parentElement.parentElement;
         var itemCard = itemSection && itemSection.parentElement;
@@ -177,8 +192,6 @@
         return { name: name, price: unitPrice, qty: qty, unit: unit, lineTotal: lineTotal };
       } catch (e) { return null; }
     }).filter(Boolean);
-
-    return { orderId: orderId, dateStr: dateStr, totalStr: totalStr, storeName: storeName, items: items };
   }
 
   async function fetchOrderDetail(orderId, detailUrl) {
@@ -194,28 +207,28 @@
 
   async function buildRecordsForOrders(orders) {
     var records = [];
-    for (var j = 0; j < orders.length; j++) {
-      var order = orders[j];
-      try {
-        var detail = await fetchOrderDetail(order.orderId, order.detailUrl);
-        var date = parseDate(detail.dateStr || order.dateStr);
-        var total = parsePrice(detail.totalStr || order.totalStr);
-        var storeName = detail.storeName || order.storeName || "Amazon";
-        if (storeName.includes("Whole Foods")) storeName = "Whole Foods Market";
-        else if (!storeName.includes("Amazon")) storeName = "Amazon";
+    var next = 0;
 
-        records.push({
-          date: date.toISOString(),
-          total: total,
-          storeName: storeName,
-          items: detail.items,
-          metadata: { orderId: order.orderId },
-        });
+    async function worker() {
+      while (next < orders.length) {
+        var order = orders[next++];
+        try {
+          var detail = await fetchOrderDetail(order.orderId, order.detailUrl);
+          records.push({
+            date: parseDate(order.dateStr).toISOString(),
+            total: parsePrice(detail.totalStr || order.totalStr),
+            storeName: detail.storeName,
+            items: detail.items,
+            metadata: { orderId: order.orderId },
+          });
+        } catch (e) {
+          console.warn("[CostCurve] Amazon: failed detail for " + order.orderId + ":", e.message);
+        }
         await delay(250);
-      } catch (e) {
-        console.warn("[CostCurve] Amazon: failed detail for " + order.orderId + ":", e.message);
       }
     }
+
+    await Promise.all([worker(), worker(), worker()]);
     return records;
   }
 

@@ -120,6 +120,18 @@ export async function saveRecords(storeId, storeName, records) {
 }
 
 /**
+ * Remove orders from a store by order ID (used when an order belongs elsewhere).
+ */
+export async function removeOrders(storeId, orderIds) {
+  if (orderIds.length === 0) return;
+  const ids = new Set(orderIds);
+  await updateAll((data) => {
+    const store = data[storeId];
+    if (store) store.records = store.records.filter((r) => !ids.has((r.metadata || {}).orderId));
+  });
+}
+
+/**
  * Fetch all records for a store, sorted oldest-first.
  */
 export async function getRecordsForStore(storeId) {
