@@ -1,0 +1,136 @@
+{
+  "manifest_version": 3,
+  "name": "CostCurve",
+  "version": "1.0.0",
+  "description": "Track grocery and recurring expense prices across time with per-store charts.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://www.costco.com/*",
+    "https://www.costco.ca/*",
+    "https://www.wholefoodsmarket.com/*",
+    "https://www.amazon.com/*",
+    "https://www.pge.com/*",
+    "https://m.pge.com/*",
+    "https://account.pge.com/*",
+    "https://mycpau.cityofpaloalto.org/*",
+    "https://www.cityofpaloalto.org/*",
+    "https://cpau.com/*",
+    "https://*.cpau.com/*",
+    "https://myaccount.cityofpaloalto.org/*",
+    "https://www.coned.com/*",
+    "https://coned.com/*",
+    "https://www.cenhud.com/*",
+    "https://www.nationalgridus.com/*",
+    "https://nationalgridus.com/*",
+    "https://www.nationalgrid.com/*",
+    "https://www.cvs.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.costco.com/*",
+        "https://www.costco.ca/*"
+      ],
+      "js": [
+        "adapters/costco.content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.wholefoodsmarket.com/*"
+      ],
+      "js": [
+        "adapters/wholefoods.content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.amazon.com/*"
+      ],
+      "js": [
+        "adapters/amazon.content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.pge.com/*",
+        "https://m.pge.com/*",
+        "https://account.pge.com/*"
+      ],
+      "js": [
+        "adapters/pge.content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://mycpau.cityofpaloalto.org/*",
+        "https://www.cityofpaloalto.org/*",
+        "https://cpau.com/*",
+        "https://*.cpau.com/*",
+        "https://myaccount.cityofpaloalto.org/*"
+      ],
+      "js": [
+        "adapters/cpau.content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.coned.com/*",
+        "https://coned.com/*",
+        "https://www.cenhud.com/*"
+      ],
+      "js": [
+        "adapters/coned.content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.nationalgridus.com/*",
+        "https://nationalgridus.com/*",
+        "https://www.nationalgrid.com/*"
+      ],
+      "js": [
+        "adapters/nationalgrid.content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.cvs.com/*"
+      ],
+      "js": [
+        "adapters/cvs.content.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    }
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
