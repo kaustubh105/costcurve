@@ -1,12 +1,13 @@
 const path = require("path"), fs = require("fs"), os = require("os");
-const ext = path.join(__dirname, "..", "costcurve v1");
+// EXT=<folder> tests another copy, such as an unpacked store package
+const ext = exports.ext = process.env.EXT || path.join(__dirname, "..", "costcurve v1");
 
 // Use Playwright from npm install, or the copy inside a global Playwright MCP
 function loadPlaywright() {
   try { return require("playwright"); } catch (_) { /* not installed here */ }
   return require(path.join(process.env.APPDATA || "", "npm/node_modules/@playwright/mcp/node_modules/playwright-core"));
 }
-const { chromium } = loadPlaywright();
+const { chromium } = exports.playwright = loadPlaywright();
 
 // Runs fn against the real plugin in a throwaway headless Chromium. Tests serve
 // fake sites with ctx.route, so no real account or website is involved.

@@ -1,12 +1,10 @@
-// Costco, CPAU and a billing-page utility on fake pages: tokens never stored, errors reach the popup.
+// Costco and CPAU on fake pages: tokens never stored, errors reach the popup.
 require("./lib").run("sites", async ({ ctx, sw, popup, refresh, chartState, shot, check }) => {
   let costco = 200, gasOk = false, elecOk = true, kwhCost = 10;
   await ctx.route("https://www.costco.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<h1>costco</h1>" }));
-  await ctx.route("https://www.pge.com/**", (r) => r.fulfill({ contentType: "text/html", body: r.request().url().includes("billing")
-    ? "<table><tr class='bill-row'><td>March 3, 2026</td><td>x</td><td>$1,142.30</td></tr><tr class='bill-row'><td>Total</td><td>x</td><td>$9</td></tr></table>" : "<h1>pge</h1>" }));
   await ctx.route("https://ecom-api.costco.com/**", (r) => r.fulfill({ status: r.request().method() === "OPTIONS" ? 200 : costco, contentType: "application/json",
     headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
-    body: JSON.stringify({ data: { receiptsWithCounts: { receipts: [{ transactionBarcode: "B1", transactionDate: new Date().toISOString().slice(0, 10), total: 13, warehouseName: "X", itemArray: [
+    body: JSON.stringify({ data: { receiptsWithCounts: { receipts: [{ transactionBarcode: "B1", membershipNumber: "SECRETMEMBER", warehouseAddress1: "SECRETSTREET", transactionDate: new Date().toISOString().slice(0, 10), total: 13, warehouseName: "X", itemArray: [
       { itemNumber: "123456", itemDescription01: "EGGS", unit: 2, amount: 20 }, { itemNumber: "999", itemDescription01: "/ 0123456", unit: -1, amount: -5 },
       { itemNumber: "888", itemDescription01: "/STORE COUPON", unit: -1, amount: -2 }] }] } } }) }));
   await ctx.route("https://mycpau.cityofpaloalto.org/**", (r) => {
@@ -32,6 +30,12 @@ require("./lib").run("sites", async ({ ctx, sw, popup, refresh, chartState, shot
   const receipt = JSON.parse(await stored()).costcurve_data.costco.records[0];
   check("costco discount comes off its item; lines still add up", receipt.items.length === 2 && receipt.items[0].price === 7.5 && receipt.items[0].discount === 5 && receipt.items.reduce((n, i) => n + i.price * i.qty, 0) === 13, receipt.items);
   check("costco top items show the discounted price only", JSON.stringify((await chartState(cp))["Top Items"].series) === '{"EGGS":[7.5]}', await chartState(cp));
+  await cp.evaluate(async () => {
+    const s = await import("./storage.js");
+    await s.saveRecords("old", "Old", [{ date: "2024-01-01", total: 1, items: [], metadata: { orderId: "1", membershipNumber: "SECRETOLD" } }]);
+    await s.removeMetadata(["membershipNumber"]);
+  });
+  check("details saved by older versions can be erased", JSON.stringify(JSON.parse(await stored()).costcurve_data.old.records[0].metadata) === '{"orderId":"1"}');
   costco = 401; s = await refresh(cp);
   check("costco expired: error shown, chart kept", s.error && /expired/.test(s.text) && await cp.isVisible('[data-chart="Spending Trend"] canvas'), s);
 
@@ -49,15 +53,6 @@ require("./lib").run("sites", async ({ ctx, sw, popup, refresh, chartState, shot
   check("cpau usage chart switches to rate", shown.Electricity.series.Electricity[0] === 0.45, shown.Electricity);
   gasOk = elecOk = false; s = await refresh(u);
   check("cpau both fail: error shown", s.error && /Electricity.*Gas/.test(s.text), s);
-
-  await (await ctx.newPage()).goto("https://www.pge.com/");
-  const bills = await popup("pge");
-  s = await refresh(bills);
-  check("page without bills: says so", s.error && /No bills found/.test(s.text), s);
-  await ctx.pages().find((x) => x.url() === "https://www.pge.com/").goto("https://www.pge.com/billing");
-  s = await refresh(bills);
-  const bill = JSON.parse(await stored()).costcurve_data.pge.records;
-  check("billing page: real bill saved, other rows ignored", s.text === "1 new, 0 updated." && bill.length === 1 && bill[0].total === 1142.3, [s, bill]);
 
   // Sample data, for looking at the charts
   const sample = await popup("cpau");
@@ -78,6 +73,6 @@ require("./lib").run("sites", async ({ ctx, sw, popup, refresh, chartState, shot
   check("price axis has no float noise", ticks.every((k) => k.length <= 7), ticks);
   await shot(sample, "cpau"); await shot(cp, "costco");
 
-  check("no token or cookie in storage", !/SECRET|auth_tokens/.test(await stored()), "found");
+  check("no token, cookie or membership number in storage", !/SECRET|auth_tokens/.test(await stored()), "found");
   check("no popup errors", cp.errs.length + u.errs.length === 0, [cp.errs, u.errs]);
 });

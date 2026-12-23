@@ -138,6 +138,19 @@ export async function removeOrders(storeId, orderIds) {
 }
 
 /**
+ * Erase metadata fields from every stored record.
+ */
+export async function removeMetadata(fields) {
+  await updateAll((data) => {
+    for (const store of Object.values(data)) {
+      for (const record of store.records) {
+        for (const field of fields) delete (record.metadata || {})[field];
+      }
+    }
+  });
+}
+
+/**
  * Fetch all records for a store, sorted oldest-first.
  */
 export async function getRecordsForStore(storeId) {

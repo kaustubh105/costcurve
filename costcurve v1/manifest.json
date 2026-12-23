@@ -2,36 +2,19 @@
   "manifest_version": 3,
   "name": "CostCurve",
   "version": "1.0.0",
-  "description": "Track grocery and recurring expense prices across time with per-store charts.",
+  "description": "See how your spending, item prices and utility bills change over time. Works with Costco, Amazon, Target, CVS and more.",
   "permissions": [
     "storage",
-    "activeTab",
-    "scripting",
-    "tabs"
+    "scripting"
   ],
   "host_permissions": [
     "https://www.costco.com/*",
-    "https://www.costco.ca/*",
-    "https://www.wholefoodsmarket.com/*",
     "https://www.amazon.com/*",
-    "https://www.pge.com/*",
-    "https://m.pge.com/*",
-    "https://account.pge.com/*",
-    "https://mycpau.cityofpaloalto.org/*",
-    "https://www.cityofpaloalto.org/*",
-    "https://cpau.com/*",
-    "https://*.cpau.com/*",
-    "https://myaccount.cityofpaloalto.org/*",
-    "https://www.coned.com/*",
-    "https://coned.com/*",
-    "https://www.cenhud.com/*",
-    "https://www.nationalgridus.com/*",
-    "https://nationalgridus.com/*",
-    "https://www.nationalgrid.com/*",
+    "https://www.wholefoodsmarket.com/*",
     "https://www.cvs.com/*",
     "https://www.target.com/*",
-    "https://mua.santaclaraca.gov/*",
-    "https://www.siliconvalleypower.com/*"
+    "https://mycpau.cityofpaloalto.org/*",
+    "https://mua.santaclaraca.gov/*"
   ],
   "background": {
     "service_worker": "background.js",

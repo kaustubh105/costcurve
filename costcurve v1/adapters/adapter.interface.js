@@ -6,7 +6,7 @@
  * mention individual stores.
  *
  * ADDING A SITE
- *  1. adapters/<name>.adapter.js  - extend BaseAdapter (or BillAdapter)
+ *  1. adapters/<name>.adapter.js  - extend BaseAdapter
  *  2. adapters/<name>.content.js  - answer COSTCURVE_FETCH messages
  *  3. adapters/registry.js        - add it to ADAPTERS
  *  4. manifest.json               - add its hostPatterns to host_permissions

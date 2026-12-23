@@ -15,8 +15,7 @@ export class SvpAdapter extends BaseAdapter {
     super({
       storeId: "svp",
       storeName: "Silicon Valley Power",
-      hostPatterns: ["https://mua.santaclaraca.gov/*", "https://www.siliconvalleypower.com/*"],
-      fetchPatterns: ["https://mua.santaclaraca.gov/*"],
+      hostPatterns: ["https://mua.santaclaraca.gov/*"],
       contentScripts: ["adapters/svp.content.js"],
       fetchOptions: { yearsBack: 3 },
       defaultWindow: "1Y",

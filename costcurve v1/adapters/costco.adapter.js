@@ -13,7 +13,6 @@ export class CostcoAdapter extends BaseAdapter {
       storeName: "Costco",
       hostPatterns: [
         "https://www.costco.com/*",
-        "https://www.costco.ca/*",
       ],
       contentScripts: ["adapters/costco.content.js"],
       fetchOptions: { yearsBack: 5 },
@@ -51,18 +50,9 @@ export class CostcoAdapter extends BaseAdapter {
       warehouseNumber:   raw.warehouseNumber || null,
       receiptType:       raw.receiptType || null,
       documentType:      raw.documentType || null,
-      membershipNumber:  raw.membershipNumber || null,
       instantSavings:    this._num(raw.instantSavings),
       subtotal,
       taxes,
-      warehouseAddress: {
-        address1:   raw.warehouseAddress1   || null,
-        address2:   raw.warehouseAddress2   || null,
-        city:       raw.warehouseCity       || null,
-        state:      raw.warehouseState      || null,
-        country:    raw.warehouseCountry    || null,
-        postalCode: raw.warehousePostalCode || null,
-      },
     };
 
     return { date, total, storeName, items, metadata };

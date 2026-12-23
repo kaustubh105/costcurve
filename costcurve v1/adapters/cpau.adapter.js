@@ -18,14 +18,7 @@ export class CpauAdapter extends BaseAdapter {
     super({
       storeId: "cpau",
       storeName: "City of Palo Alto Utilities",
-      hostPatterns: [
-        "https://mycpau.cityofpaloalto.org/*",
-        "https://www.cityofpaloalto.org/*",
-        "https://cpau.com/*",
-        "https://*.cpau.com/*",
-        "https://myaccount.cityofpaloalto.org/*",
-      ],
-      fetchPatterns: ["https://mycpau.cityofpaloalto.org/*"], // the portal with the usage API
+      hostPatterns: ["https://mycpau.cityofpaloalto.org/*"], // the portal with the usage API
       contentScripts: ["adapters/cpau.content.js"],
       fetchOptions: { yearsBack: 3 },
       defaultWindow: "1Y",

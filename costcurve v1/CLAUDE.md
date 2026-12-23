@@ -56,9 +56,9 @@ Content scripts read login tokens from the page only while handling a fetch, use
 
 ### Permissions
 - `storage` — chrome.storage.local
-- `activeTab` — popup queries active tab
 - `scripting` — injects content scripts on refresh
-- `tabs` — REQUIRED for `chrome.tabs.query({ url: [...] })`; without it the query silently returns []
+- `host_permissions` — only sites in use. They also let `chrome.tabs.query` see those tabs' URLs, so do not add `tabs`: it makes Chrome warn "Read your browsing history"
+- After any change here, update `store/listing.md` and `store/privacy-policy.md`
 
 ### Background message handler pattern
 `handleMessage()` returns a plain object; the listener does `.then(sendResponse).catch(...)`.
@@ -139,8 +139,8 @@ Drag handle in bottom-right corner. Every chart's `resize()` is called during dr
 The contract, including every constructor option and the chart definitions, is documented in `adapters/adapter.interface.js`.
 
 ### Adding a new store
-1. `adapters/<name>.adapter.js` — extend `BaseAdapter` and implement `normalizeRecord`. For a plain billing history page, extend `BillAdapter` instead; it only needs URLs. Utilities with usage data can use the charts in `utility.charts.js`.
-2. `adapters/<name>.content.js` — answer `COSTCURVE_FETCH`. For `BillAdapter`, just call `costcurveReadBills({ selectors })`.
+1. `adapters/<name>.adapter.js` — extend `BaseAdapter` and implement `normalizeRecord`. Utilities with usage data can use the charts in `utility.charts.js`.
+2. `adapters/<name>.content.js` — answer `COSTCURVE_FETCH`.
 3. `adapters/registry.js` — add it to ADAPTERS
 4. `manifest.json` — add its `hostPatterns` to `host_permissions`
 5. Set a stable ID in `metadata` (`orderId` or similar) for dedup
@@ -194,9 +194,6 @@ An adapter's `charts` list decides what the popup shows: `spending`, `topItems` 
 - Use the bill amount, not the total: the total includes any unpaid earlier balance
 - Readings are matched to the first bill on or after them
 - Dedup key: `record._id` ("svp-2024-03-16", the bill date)
-
-### PG&E, Con Edison, National Grid
-- Experimental: selectors have not been checked against real accounts. They read the open billing history page when the user refreshes.
 
 ### Target
 - API: `GET https://api.target.com/post_orders/v1/orders/history` (list) and `/post_orders/v1/<order_number>` (items and prices)

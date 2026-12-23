@@ -24,7 +24,6 @@ The popup is resizable — drag the handle in the bottom-right corner (380px–9
 | Silicon Valley Power (mua.santaclaraca.gov) | Monthly electricity bills and usage (kWh) |
 | CVS (cvs.com) | Order history (18 months), refreshed from the order history page |
 | Target (target.com) | Online orders. In-store purchases are not supported yet |
-| PG&E, Con Edison, National Grid | Experimental: reads the billing history page you have open |
 
 ---
 
@@ -108,6 +107,10 @@ Run the tests from the project folder with `npm install` (first time) and `npm t
 
 ---
 
+`npm run package` builds the Chrome Web Store zip in `dist/`, and `npm run screenshots` redraws the listing images from made-up data.
+
+---
+
 ## Files
 
 ```
@@ -122,17 +125,13 @@ costcurve v1/
     ├── adapter.interface.js            BaseAdapter: the adapter contract
     ├── registry.js                     List of supported sites
     ├── site.js                         Helpers for reaching a site's tab
-    ├── bill.adapter.js / bills.content.js  Shared billing-page reader
     ├── costco.adapter.js / .content.js Costco GraphQL receipt history
     ├── amazon.adapter.js / .content.js Amazon + Whole Foods order scraper
     ├── cpau.adapter.js / .content.js   CPAU electricity + gas (LoadUsageAjax)
     ├── svp.adapter.js / .content.js    Silicon Valley Power bills + usage
     ├── utility.charts.js               Bill and usage charts shared by utilities
     ├── target.adapter.js / .content.js Target online orders
-    ├── wholefoods.adapter.js           Uses Amazon order history
-    ├── pge.adapter.js / .content.js    Billing page (experimental)
-    ├── coned.adapter.js / .content.js  Billing page (experimental)
-    └── nationalgrid.adapter.js / .content.js  Billing page (experimental)
+    └── wholefoods.adapter.js           Uses Amazon order history
 ```
 
 ---
@@ -140,7 +139,5 @@ costcurve v1/
 ## Known Limitations
 
 - **Chart.js must be bundled locally** — MV3 CSP blocks external script sources
-- **`tabs` permission required** — `chrome.tabs.query({ url })` silently returns `[]` without it
 - **CPAU requires the dashboard page** — CSRF token only present after logging in to mycpau.cityofpaloalto.org
 - **Amazon fetch stops if the Amazon tab is closed** mid-fetch; re-fetching is safe (dedup prevents duplicates)
-- PG&E, Con Edison and National Grid have not been checked against real accounts

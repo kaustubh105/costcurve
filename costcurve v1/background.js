@@ -5,13 +5,14 @@
  * store: see adapters/adapter.interface.js.
  */
 
-import { saveRecords, removeOrders } from "./storage.js";
+import { saveRecords, removeOrders, removeMetadata } from "./storage.js";
 import { getAdapterForUrl, getAdapterById } from "./adapters/registry.js";
 
-// Older versions copied site login tokens and cookies into storage. Nothing
-// used them, so remove any that are still there.
+// Older versions saved site login tokens, membership numbers and shop addresses.
+// Nothing used them, so remove any that are still there.
 chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.local.remove("costcurve_auth_tokens");
+  removeMetadata(["membershipNumber", "warehouseAddress"]);
 });
 
 // Broadcast a message to the popup if it is open (ignore if not)
