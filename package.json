@@ -1,6 +1,7 @@
 {
   "name": "costcurve",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "test": "node tests/run.js",
     "package": "node tools/package.js",
