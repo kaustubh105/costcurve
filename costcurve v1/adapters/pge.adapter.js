@@ -1,10 +1,13 @@
 /**
- * pge.adapter.js — Pacific Gas & Electric (pge.com)
+ * pge.adapter.js - Pacific Gas & Electric (pge.com)
+ *
+ * Experimental: the selectors in pge.content.js have not been checked
+ * against a real account.
  */
 
-import { BaseAdapter } from "./adapter.interface.js";
+import { BillAdapter } from "./bill.adapter.js";
 
-export class PgeAdapter extends BaseAdapter {
+export class PgeAdapter extends BillAdapter {
   constructor() {
     super({
       storeId: "pge",
@@ -15,26 +18,5 @@ export class PgeAdapter extends BaseAdapter {
         "https://account.pge.com/*",
       ],
     });
-  }
-
-  /**
-   * @param {object} raw  - sent by pge.content.js
-   *   {
-   *     billDate:    string,   // e.g. "March 2025"
-   *     totalAmount: string,   // e.g. "$142.30"
-   *     items: [
-   *       { name: string, price: string }  // e.g. "Electric Delivery", "$68.10"
-   *     ]
-   *   }
-   */
-  normalizeRecord(raw) {
-    const date  = raw.billDate ? new Date(raw.billDate).toISOString() : new Date().toISOString();
-    const total = parseFloat((raw.totalAmount || "0").replace(/[^0-9.]/g, "")) || 0;
-    const items = (raw.items || []).map((i) => ({
-      name:  (i.name  || "Charge").trim(),
-      price: parseFloat((i.price || "0").replace(/[^0-9.]/g, "")) || 0,
-      qty:   1,
-    }));
-    return { date, total, items };
   }
 }

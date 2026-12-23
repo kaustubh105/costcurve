@@ -76,6 +76,12 @@ function canonical(value) {
   );
 }
 
+// Some sites list an order's items in a different order each time
+function sameRecord(a, b) {
+  const comparable = (r) => canonical({ ...r, items: (r.items || []).map(canonical).sort() });
+  return comparable(a) === comparable(b);
+}
+
 // True if replacing existing with incoming would drop items or the total,
 // which means the re-fetch was incomplete rather than the purchase changing.
 function losesDetail(existing, incoming) {
@@ -111,7 +117,7 @@ export async function saveRecords(storeId, storeName, records) {
       }
       const existing = store.records[i];
       const next     = { id: existing.id, ...record };
-      if (losesDetail(existing, record) || canonical(existing) === canonical(next)) continue;
+      if (losesDetail(existing, record) || sameRecord(existing, next)) continue;
       store.records[i] = next;
       updated++;
     }
@@ -178,6 +184,9 @@ export function getTopItems(records, topN = 10) {
   const itemMap = {};
   for (const record of records) {
     for (const item of record.items || []) {
+      // Returns, unmatched discounts and free items say nothing about the price
+      if (!(item.price > 0) || item.qty < 0) continue;
+
       const key       = item.name.toLowerCase().trim();
       const byWeight  = item.unit === "lb";
       const qty       = item.qty || 1;

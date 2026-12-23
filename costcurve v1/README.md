@@ -2,10 +2,12 @@
 
 > Track grocery and utility prices over time — right in your browser.
 
-CostCurve is a Chrome Extension (Manifest V3) that automatically captures purchase and utility history as you browse supported sites. All data is stored locally in your browser. The popup shows two interactive charts:
+CostCurve is a Chrome Extension (Manifest V3) that collects your purchase and utility history from supported sites when you click refresh. All data is stored locally in your browser. The popup shows charts suited to the site you are on. Stores get:
 
 - **Spending Trend** — total spend over time, filterable by 1D / 1W / 1M / 3M / 1Y / YTD / 5Y / All
 - **Top Items** — unit price history per item, sorted by purchase frequency (staples first). By-weight items (produce, hot bar) plot $/lb; everything else plots price per item. Hover for qty and line total.
+
+City of Palo Alto Utilities gets a monthly bill chart, plus usage and unit rate for electricity and gas.
 
 The popup is resizable — drag the handle in the bottom-right corner (380px–900px, saved across sessions).
 
@@ -15,12 +17,12 @@ The popup is resizable — drag the handle in the bottom-right corner (380px–9
 
 | Site | Data fetched |
 |---|---|
-| Costco (costco.com) | Full receipt history via GraphQL API (up to 5 years) |
+| Costco (costco.com) | Full receipt history via GraphQL API (as far back as Costco provides) |
 | Amazon (amazon.com) | Order history scraped from order pages (up to 3 years, lazy-loaded) |
 | Whole Foods (via Amazon) | Orders tagged "Purchased at Whole Foods Market", fetched alongside Amazon |
 | City of Palo Alto Utilities | Monthly electricity (kWh) + gas (therms) usage and cost |
 | CVS (cvs.com) | Order history (18 months), refreshed from the order history page |
-| PG&E, Con Edison, National Grid | Stubs, refresh not supported yet |
+| PG&E, Con Edison, National Grid | Experimental: reads the billing history page you have open |
 
 ---
 
@@ -41,14 +43,14 @@ The popup is resizable — drag the handle in the bottom-right corner (380px–9
 
 1. Popup opens → asks background which adapter matches the active tab URL
 2. User clicks ↺ Refresh → popup sends `FETCH_RECEIPTS` to background
-3. Background relays to the matching content script via `chrome.tabs.sendMessage`
-4. Content script calls the site API in page context (live auth cookies included) and returns raw data
+3. The site's adapter finds its open tab and injects its content script if needed
+4. The content script reads the site in page context (live login included) and returns raw data
 5. Background normalises records via the adapter and saves to `chrome.storage.local`
-6. Popup reads storage and renders charts
+6. Popup reads storage and draws the adapter's charts
 
 ### Amazon lazy loading
 
-Amazon fetches only the current year eagerly and responds immediately (so the popup renders fast). Older years are fetched in the background year-by-year, with each completed year sent to the service worker as an `AMAZON_RECORDS_BATCH` message. The popup auto-refreshes its charts as batches arrive. A pulsing "Loading older orders…" pill shows while background fetching is in progress.
+Amazon fetches only the current year eagerly and responds immediately (so the popup renders fast). Older years are fetched in the background year-by-year, with each completed year sent to the service worker as an `RECORDS_BATCH` message. The popup auto-refreshes its charts as batches arrive. A pulsing "Loading older orders…" pill shows while background fetching is in progress.
 
 The background fetch continues as long as the Amazon tab stays open — closing the popup does not stop it.
 
@@ -98,12 +100,9 @@ Click the **⊘** button in the popup header to clear all stored data for the cu
 
 ## Adding a New Store
 
-1. Create `adapters/<name>.adapter.js` extending `BaseAdapter` — implement `normalizeRecord(raw)`
-2. Create `adapters/<name>.content.js` — handle `FETCH_<NAME>` message, return `{ ok, data }`
-3. Add `new YourAdapter()` to `ADAPTERS` in `adapters/registry.js`
-4. Add `host_permissions` + `content_scripts` entries to `manifest.json`
-5. Add a dispatch branch to `fetchReceipts()` in `background.js`
-6. Set a stable dedup field in `metadata` (e.g. `metadata.orderId`) — `storage.saveRecords` handles the rest
+A new site needs only its own two files, one line in `adapters/registry.js` and its URLs in `manifest.json`. The steps are in [CLAUDE.md](CLAUDE.md), and the full contract is in `adapters/adapter.interface.js`.
+
+Run the tests from the project folder with `npm install` (first time) and `npm test`.
 
 ---
 
@@ -114,18 +113,21 @@ costcurve v1/
 ├── manifest.json                       MV3 manifest
 ├── background.js                       Service worker: message router + fetch orchestrator
 ├── storage.js                          chrome.storage.local read/write, dedup, filtering, aggregation
-├── popup.html / popup.js / popup.css   Extension popup UI with Chart.js charts
+├── popup.html / popup.js / popup.css   Extension popup UI
+├── charts.js                           Chart types used by adapters
 ├── chart.umd.min.js                    Chart.js 4.4.1 (bundled locally — MV3 CSP requirement)
 └── adapters/
-    ├── adapter.interface.js            BaseAdapter base class
-    ├── registry.js                     URL -> adapter mapping
+    ├── adapter.interface.js            BaseAdapter: the adapter contract
+    ├── registry.js                     List of supported sites
+    ├── site.js                         Helpers for reaching a site's tab
+    ├── bill.adapter.js / bills.content.js  Shared billing-page reader
     ├── costco.adapter.js / .content.js Costco GraphQL receipt history
     ├── amazon.adapter.js / .content.js Amazon + Whole Foods order scraper
     ├── cpau.adapter.js / .content.js   CPAU electricity + gas (LoadUsageAjax)
-    ├── wholefoods.adapter.js / .content.js  Stub
-    ├── pge.adapter.js / .content.js    Stub
-    ├── coned.adapter.js / .content.js  Stub
-    └── nationalgrid.adapter.js / .content.js  Stub
+    ├── wholefoods.adapter.js           Uses Amazon order history
+    ├── pge.adapter.js / .content.js    Billing page (experimental)
+    ├── coned.adapter.js / .content.js  Billing page (experimental)
+    └── nationalgrid.adapter.js / .content.js  Billing page (experimental)
 ```
 
 ---
@@ -136,4 +138,4 @@ costcurve v1/
 - **`tabs` permission required** — `chrome.tabs.query({ url })` silently returns `[]` without it
 - **CPAU requires the dashboard page** — CSRF token only present after logging in to mycpau.cityofpaloalto.org
 - **Amazon fetch stops if the Amazon tab is closed** mid-fetch; re-fetching is safe (dedup prevents duplicates)
-- Stub adapters (Whole Foods standalone, PG&E, ConEd, National Grid) don't fetch real data
+- PG&E, Con Edison and National Grid have not been checked against real accounts

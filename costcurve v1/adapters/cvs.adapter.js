@@ -18,6 +18,7 @@
  */
 
 import { BaseAdapter } from "./adapter.interface.js";
+import { findTab, callPageScript } from "./site.js";
 
 export class CvsAdapter extends BaseAdapter {
   constructor() {
@@ -27,7 +28,16 @@ export class CvsAdapter extends BaseAdapter {
       hostPatterns: [
         "https://www.cvs.com/*",
       ],
+      contentScripts: ["adapters/cvs.content.js"],
+      fetchOptions: { monthsBack: 18 },
     });
+  }
+
+  // The orders API is only reachable through CVS's own JavaScript, and that
+  // code only loads on its order pages, so prefer a tab showing one.
+  async fetchRaw() {
+    const tab = await findTab(this.fetchPatterns, this.storeName, (t) => t.url.includes("/account/order"));
+    return callPageScript(tab.id, this.contentScripts, "__costcurve_cvs_fetch", this.fetchOptions);
   }
 
   normalizeRecord(raw) {

@@ -1,10 +1,13 @@
 /**
- * coned.adapter.js — Consolidated Edison / Con Edison (coned.com)
+ * coned.adapter.js - Consolidated Edison (coned.com)
+ *
+ * Experimental: the selectors in coned.content.js have not been checked
+ * against a real account.
  */
 
-import { BaseAdapter } from "./adapter.interface.js";
+import { BillAdapter } from "./bill.adapter.js";
 
-export class ConedAdapter extends BaseAdapter {
+export class ConedAdapter extends BillAdapter {
   constructor() {
     super({
       storeId: "coned",
@@ -15,24 +18,5 @@ export class ConedAdapter extends BaseAdapter {
         "https://www.cenhud.com/*",
       ],
     });
-  }
-
-  /**
-   * @param {object} raw  - sent by coned.content.js
-   *   {
-   *     billDate:    string,
-   *     totalAmount: string,
-   *     items: [{ name, price }]
-   *   }
-   */
-  normalizeRecord(raw) {
-    const date  = raw.billDate ? new Date(raw.billDate).toISOString() : new Date().toISOString();
-    const total = parseFloat((raw.totalAmount || "0").replace(/[^0-9.]/g, "")) || 0;
-    const items = (raw.items || []).map((i) => ({
-      name:  (i.name  || "Charge").trim(),
-      price: parseFloat((i.price || "0").replace(/[^0-9.]/g, "")) || 0,
-      qty:   1,
-    }));
-    return { date, total, items };
   }
 }

@@ -2,10 +2,10 @@
  * amazon.content.js — CostCurve Amazon / Whole Foods content script
  *
  * Lazy-loading strategy:
- *  1. On FETCH_AMAZON_ORDERS, immediately fetch the current year and
+ *  1. On COSTCURVE_FETCH, immediately fetch the current year and
  *     respond with those records so the popup renders fast.
  *  2. Continue fetching older years in the background, pushing each
- *     completed year as an AMAZON_RECORDS_BATCH message to the service
+ *     completed year as a RECORDS_BATCH message to the service
  *     worker, which saves them to storage.
  */
 
@@ -249,7 +249,7 @@
         } catch (e) { return; }
 
         chrome.runtime.sendMessage(
-          { type: "AMAZON_RECORDS_BATCH", data: { records: records, year: year } },
+          { type: "RECORDS_BATCH", storeId: "amazon", records: records },
           function(res) { if (chrome.runtime.lastError) return; }
         );
         console.log("[CostCurve] Amazon (background): sent " + records.length + " records for " + year);
@@ -266,7 +266,7 @@
       if (!chrome.runtime || !chrome.runtime.id) return;
     } catch (e) { return; }
     chrome.runtime.sendMessage(
-      { type: "AMAZON_FETCH_COMPLETE", data: { failedYears: failedYears } },
+      { type: "FETCH_COMPLETE", storeId: "amazon", failed: failedYears },
       function(res) { if (chrome.runtime.lastError) return; }
     );
     console.log("[CostCurve] Amazon (background): all years complete.");
@@ -275,10 +275,9 @@
   // ── Message listener ───────────────────────────────────────────────────
 
   chrome.runtime.onMessage.addListener(function(message, _sender, sendResponse) {
-    if (message.type === "FETCH_AMAZON_ORDERS") {
-      var data = message.data || {};
+    if (message.type === "COSTCURVE_FETCH") {
       var currentYear = new Date().getFullYear();
-      var yearsBack = data.yearsBack || 3;
+      var yearsBack = message.options.yearsBack;
 
       // Build year list: [currentYear, currentYear-1, currentYear-2, ...]
       var allYears = [];

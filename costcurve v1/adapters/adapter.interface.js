@@ -1,50 +1,66 @@
 /**
- * adapter.interface.js — CostCurve Adapter Contract
+ * adapter.interface.js - CostCurve adapter contract
  *
- * Every site adapter must export an object conforming to this interface.
- * Adapters live in adapters/<name>.adapter.js and are registered in
- * adapters/registry.js.
+ * An adapter describes everything CostCurve needs to know about one site.
+ * background.js and popup.js work only through this contract and must not
+ * mention individual stores.
  *
- * ─────────────────────────────────────────────────────────────────
- * ADDING A NEW SITE
- * ─────────────────────────────────────────────────────────────────
- * 1. Create  adapters/<yoursite>.adapter.js  implementing AdapterInterface.
- * 2. Create  adapters/<yoursite>.content.js  with DOM scraping logic that
- *    calls chrome.runtime.sendMessage({ type: "RECORD", storeId, storeName, record }).
- * 3. Register the adapter in  adapters/registry.js.
- * 4. Add the host_permissions and content_scripts entry to manifest.json.
- * ─────────────────────────────────────────────────────────────────
+ * ADDING A SITE
+ *  1. adapters/<name>.adapter.js  - extend BaseAdapter (or BillAdapter)
+ *  2. adapters/<name>.content.js  - answer COSTCURVE_FETCH messages
+ *  3. adapters/registry.js        - add it to ADAPTERS
+ *  4. manifest.json               - add its hostPatterns to host_permissions
  *
- * @typedef {Object} AdapterInterface
- *
- * @property {string}   storeId
- *   Unique machine-readable ID for this store, e.g. "costco".
- *
- * @property {string}   storeName
- *   Human-readable display name, e.g. "Costco".
- *
- * @property {string[]} hostPatterns
- *   URL patterns that belong to this store.  Used by the popup to decide
- *   which adapter is active on the current tab.
- *   Example: ["https://www.costco.com/*"]
- *
- * @property {function(string): boolean} matchesUrl
- *   Returns true if the given URL belongs to this store.
- *
- * @property {function(object): object} normalizeRecord
- *   Receives the raw data object from the content script and returns a
- *   normalised record:
- *   { date: <ISO8601 string>, total: <number>, items: [{name, price, qty}] }
+ * The content script is injected when the user refreshes, and replies with
+ *   { ok: true, data: [raw, ...], warning?, backgroundFetching? }
+ *   { ok: false, error }            (shown to the user)
+ * With backgroundFetching it may send more later:
+ *   { type: "RECORDS_BATCH",  storeId, records: [raw, ...] }
+ *   { type: "FETCH_COMPLETE", storeId, failed: ["2023", ...] }
  */
 
+import { findTab, askContentScript } from "./site.js";
+
 /**
- * Base helper — adapters can extend or ignore this.
+ * Chart definitions, drawn by charts.js:
+ *   { type: "spending", title }   total per day
+ *   { type: "topItems", title }   unit price of the most bought items
+ *   { type: "series",   title,    one line per series, one y axis
+ *     series:  [{ name, slot, match(record) }],
+ *     metrics: [{ label, value(record), format(number), showTotal? }],
+ *     xLabel?(record) }
+ * Several metrics give the chart a selector; each must make sense on one axis.
+ * slot is the series' fixed colour (0-7), kept the same across charts.
  */
+export const DEFAULT_CHARTS = [
+  { type: "spending", title: "Spending Trend" },
+  { type: "topItems", title: "Top Items" },
+];
+
 export class BaseAdapter {
-  constructor({ storeId, storeName, hostPatterns }) {
-    this.storeId = storeId;
-    this.storeName = storeName;
-    this.hostPatterns = hostPatterns;
+  /**
+   * @param {string}   storeId         unique ID, used as the storage key
+   * @param {string}   storeName       display name
+   * @param {string[]} hostPatterns    pages where the popup shows this store
+   * @param {string}   [label]         popup heading, if not storeName
+   * @param {string[]} [contentScripts] files injected into the site on refresh
+   * @param {string[]} [fetchPatterns] pages that can be fetched from, if not hostPatterns
+   * @param {object}   [fetchOptions]  passed to the content script
+   * @param {string}   [fetchVia]      storeId of the adapter that supplies the data
+   * @param {string[]} [storeIds]      stores shown together and supplied by this adapter
+   * @param {object[]} [charts]        see above
+   * @param {string}   [defaultWindow] time filter selected first
+   */
+  constructor({
+    storeId, storeName, hostPatterns,
+    label = storeName, contentScripts = [], fetchPatterns = hostPatterns,
+    fetchOptions = {}, fetchVia = storeId, storeIds = [storeId],
+    charts = DEFAULT_CHARTS, defaultWindow = "1M",
+  }) {
+    Object.assign(this, {
+      storeId, storeName, hostPatterns, label, contentScripts, fetchPatterns,
+      fetchOptions, fetchVia, storeIds, charts, defaultWindow,
+    });
   }
 
   matchesUrl(url) {
@@ -55,8 +71,25 @@ export class BaseAdapter {
     });
   }
 
-  /** Override in subclass */
-  normalizeRecord(raw) {
+  /** Get raw records from the site. Override if messaging a content script does not fit. */
+  async fetchRaw() {
+    const tab = await findTab(this.fetchPatterns, this.storeName);
+    return askContentScript(tab.id, this.contentScripts, {
+      type: "COSTCURVE_FETCH",
+      options: this.fetchOptions,
+    });
+  }
+
+  /** Which of storeIds a normalised record belongs to. */
+  storeIdFor(_record) {
+    return this.storeId;
+  }
+
+  /**
+   * Turn a raw record into { date, total, items, storeName?, metadata }.
+   * metadata needs a stable ID (see dedupKey in storage.js).
+   */
+  normalizeRecord(_raw) {
     throw new Error(`${this.storeId}: normalizeRecord() not implemented`);
   }
 }

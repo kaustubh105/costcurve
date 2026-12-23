@@ -15,6 +15,8 @@ export class CostcoAdapter extends BaseAdapter {
         "https://www.costco.com/*",
         "https://www.costco.ca/*",
       ],
+      contentScripts: ["adapters/costco.content.js"],
+      fetchOptions: { yearsBack: 5 },
     });
   }
 
@@ -30,17 +32,16 @@ export class CostcoAdapter extends BaseAdapter {
       (raw.warehouseNumber ? "Warehouse #" + raw.warehouseNumber : "Unknown");
     const storeName = "Costco - " + warehouseLabel;
 
-    const items = (raw.itemArray || []).map((item) => {
-      const isFuel    = !!(item.fuelGradeCode || item.fuelUomCode);
-      const qty       = isFuel ? this._num(item.fuelUnitQuantity) || 1 : this._num(item.unit) || 1;
-      const amount    = this._num(item.amount);
-      const unitPrice = qty > 0 ? amount / qty : this._num(item.itemUnitPriceAmount);
+    const items = this._applyDiscounts(raw.itemArray || []).map((item) => {
+      const isFuel = !!(item.fuelGradeCode || item.fuelUomCode);
+      const qty    = (isFuel ? this._num(item.fuelUnitQuantity) : this._num(item.unit)) || 1;
       return {
         name:           (item.itemDescription01 || item.itemDescription02 || "Unknown Item").trim(),
-        price:          unitPrice,
+        price:          item.amount / qty, // returned items have a negative qty, not a negative price
         qty:            qty,
-        totalLinePrice: amount,
+        totalLinePrice: item.amount,
         category:       item.itemDepartmentNumber || null,
+        ...(item.discount ? { discount: item.discount } : {}),
       };
     });
 
@@ -65,6 +66,24 @@ export class CostcoAdapter extends BaseAdapter {
     };
 
     return { date, total, storeName, items, metadata };
+  }
+
+  /**
+   * Costco lists a discount as its own line, "/1234567", naming the item number
+   * it applies to. Take it off that item, so item prices are what was paid.
+   * A discount that names no item on the receipt stays as a separate line.
+   */
+  _applyDiscounts(rawItems) {
+    const items = rawItems.map((item) => ({ ...item, amount: this._num(item.amount) }));
+    return items.filter((line) => {
+      const match = String(line.itemDescription01 || "").match(/^\s*\/\s*0*(\d+)\s*$/);
+      if (!match || line.amount >= 0) return true;
+      const item = items.find((i) => i.amount > 0 && String(i.itemNumber) === match[1]);
+      if (!item) return true;
+      item.amount   = Math.round((item.amount + line.amount) * 100) / 100;
+      item.discount = Math.round(((item.discount || 0) - line.amount) * 100) / 100;
+      return false;
+    });
   }
 
   _parseDate(raw) {

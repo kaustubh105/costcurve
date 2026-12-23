@@ -2,7 +2,7 @@
  * cpau.content.js — City of Palo Alto Utilities content script
  *
  * Runs on mycpau.cityofpaloalto.org.
- * - On FETCH_CPAU_USAGE, calls LoadUsageAjax (electricity kWh + cost) and
+ * - On COSTCURVE_FETCH, calls LoadUsageAjax (electricity kWh + cost) and
  *   LoadGasUsageAjax (therms + cost) using credentials:include, then returns
  *   parsed monthly records.
  */
@@ -196,14 +196,14 @@
     }).filter(Boolean);
   }
 
-  async function fetchCPAUUsage(startDateStr, endDateStr) {
+  async function fetchCPAUUsage(yearsBack) {
     var tokens = extractAuthTokens();
     if (!tokens) throw new Error("No auth tokens — please log in to mycpau.cityofpaloalto.org.");
 
     var csrfToken   = tokens.csrfToken;
     var meterNumber = tokens.meterNumber;
-    var startDate   = new Date(startDateStr);
-    var endDate     = new Date(endDateStr);
+    var endDate     = new Date();
+    var startDate   = new Date(endDate.getFullYear() - yearsBack, 0, 1);
 
     console.log("[CostCurve] CPAU: fetching electricity + gas data...");
 
@@ -229,9 +229,8 @@
   }
 
   chrome.runtime.onMessage.addListener(function(message, _sender, sendResponse) {
-    if (message.type === "FETCH_CPAU_USAGE") {
-      var data = message.data || {};
-      fetchCPAUUsage(data.startDate, data.endDate)
+    if (message.type === "COSTCURVE_FETCH") {
+      fetchCPAUUsage(message.options.yearsBack)
         .then(function(result) { sendResponse({ ok: true, data: result.records, warning: result.warning }); })
         .catch(function(err)   { sendResponse({ ok: false, error: err.message }); });
       return true;

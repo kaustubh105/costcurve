@@ -29,7 +29,16 @@ export class AmazonAdapter extends BaseAdapter {
       storeId: "amazon",
       storeName: "Amazon",
       hostPatterns: ["https://www.amazon.com/*"],
+      contentScripts: ["adapters/amazon.content.js"],
+      fetchOptions: { yearsBack: 3 },
+      // Amazon order history also contains Whole Foods purchases
+      label: "Amazon / Whole Foods",
+      storeIds: ["amazon", "wholefoods"],
     });
+  }
+
+  storeIdFor(record) {
+    return record.storeName === "Whole Foods Market" ? "wholefoods" : "amazon";
   }
 
   normalizeRecord(raw) {

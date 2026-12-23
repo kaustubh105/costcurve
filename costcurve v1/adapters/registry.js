@@ -1,13 +1,7 @@
 /**
- * registry.js — Central adapter registry
+ * registry.js - the list of supported sites
  *
- * Import every adapter here and add it to ADAPTERS.
- * The rest of the extension resolves adapters by URL through this registry.
- *
- * Adding a new adapter:
- * 1. Create adapters/<name>.adapter.js extending BaseAdapter.
- * 2. Import it below and add new YourAdapter() to ADAPTERS.
- * 3. Add a matching content script and manifest.json entries.
+ * See adapter.interface.js for how to add one.
  */
 
 import { CostcoAdapter }       from "./costco.adapter.js";
@@ -37,4 +31,9 @@ export const ADAPTERS = [
  */
 export function getAdapterForUrl(url) {
   return ADAPTERS.find((a) => a.matchesUrl(url)) ?? null;
+}
+
+/** @returns {import('./adapter.interface.js').BaseAdapter | null} */
+export function getAdapterById(storeId) {
+  return ADAPTERS.find((a) => a.storeId === storeId) ?? null;
 }

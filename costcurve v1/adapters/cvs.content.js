@@ -4,8 +4,8 @@
  * Runs in the page's MAIN world, because it calls CVS's own webpack modules
  * (which already handle auth headers). chrome.runtime messaging does not exist
  * in that world, so this file must not use chrome.* APIs. Instead,
- * background.js injects it on refresh with chrome.scripting.executeScript and
- * calls window.__costcurve_cvs_fetch(), whose result is returned directly.
+ * CvsAdapter.fetchRaw() injects it and calls window.__costcurve_cvs_fetch(),
+ * whose result is returned directly.
  *
  * Flow:
  *  1. api.getProfileInfo()          -> ecCardNo (shortCardNumber) + memberId array
@@ -243,11 +243,11 @@
     return records;
   }
 
-  // -- Entry point for background.js ----------------------------------------
+  // -- Entry point for CvsAdapter.fetchRaw() --------------------------------
   // Resolves to { ok, data | error } so page errors reach the background.
 
-  window.__costcurve_cvs_fetch = function(monthsBack) {
-    return fetchCvsOrders(monthsBack)
+  window.__costcurve_cvs_fetch = function(options) {
+    return fetchCvsOrders(options.monthsBack)
       .then(function(records) { return { ok: true, data: records }; })
       .catch(function(err) {
         console.warn("[CostCurve] CVS fetch error:", err);

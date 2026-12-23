@@ -16,31 +16,36 @@ Chrome Extension (MV3) that tracks grocery and utility spending. Pulls purchase/
 
 | File | Role |
 |---|---|
-| `popup.html/js/css` | Extension popup UI — Chart.js charts, filter bar, resize |
-| `background.js` | MV3 service worker — message router + fetch orchestrator |
-| `adapters/<name>.content.js` | Per-site content scripts — auth extraction + API/scrape calls |
+| `popup.html/js/css` | Popup UI: filter bar, refresh, status, resize |
+| `charts.js` | Draws the chart types an adapter can ask for |
+| `background.js` | MV3 service worker: runs an adapter's fetch, saves the result |
+| `storage.js` | Reads, writes, dedup, time filter, top-items aggregation |
+| `adapters/registry.js` | The list of supported sites |
+| `adapters/<name>.adapter.js` | Everything about one site: URLs, fetch options, charts, normalising |
+| `adapters/<name>.content.js` | Reads the site; injected only when the user refreshes |
+| `adapters/site.js` | Helpers for finding a site's tab and talking to its script |
+
+`background.js`, `popup.js`, `charts.js` and `storage.js` must never name a store. `tests/registry.test.js` enforces this.
 
 ### Message flow
 
 ```
 popup.js
-  --> GET_ADAPTER         --> background.js  (returns storeId for active tab URL)
-  --> FETCH_RECEIPTS      --> background.js
-                              --> chrome.tabs.sendMessage --> content script
-                                  --> site API (page context, live cookies)
-                              <-- raw records
-                              --> adapter.normalizeRecord()
-                              --> storage.saveRecords()     (upsert by dedup key)
-  <-- { ok: true, added, updated, warning? }  or  { ok: false, error }  (shown in popup)
-  --> renderCharts()      reads chrome.storage.local
+  --> GET_ADAPTER     --> background.js   (storeId for the active tab)
+  --> FETCH_RECEIPTS  --> background.js refresh()
+                          --> adapter(fetchVia).fetchRaw()
+                              --> COSTCURVE_FETCH { options } --> content script --> site
+                              <-- { ok, data, warning?, backgroundFetching? } or { ok: false, error }
+                          --> adapter.normalizeRecord(), storeIdFor()
+                          --> storage.saveRecords()     (upsert by dedup key)
+  <-- { ok: true, added, updated, warning?, backgroundFetching } or { ok: false, error }  (shown in popup)
 
-Amazon background batches (content script --> background, no popup involvement):
-  amazon.content.js  --> AMAZON_RECORDS_BATCH --> background.js --> saveRecords()
-                                              --> notifyPopup(STORAGE_UPDATED)
-  amazon.content.js  --> AMAZON_FETCH_COMPLETE --> background.js
-                                               --> notifyPopup(AMAZON_FETCH_COMPLETE)
-  popup.js listens for STORAGE_UPDATED / AMAZON_FETCH_COMPLETE and re-renders silently
+Content scripts that keep fetching after replying (Amazon's older years):
+  RECORDS_BATCH  { storeId, records } --> saved, popup gets STORAGE_UPDATED
+  FETCH_COMPLETE { storeId, failed }  --> popup gets BACKGROUND_FETCH_DONE
 ```
+
+There are no manifest `content_scripts`. `askContentScript()` injects a script when a tab does not answer, which also covers tabs left open across an extension reload.
 
 ### Auth
 Content scripts read login tokens from the page only while handling a fetch, use them for that request, and never store them or send them to the background. Do not add token storage.
@@ -52,7 +57,7 @@ Content scripts read login tokens from the page only while handling a fetch, use
 ### Permissions
 - `storage` — chrome.storage.local
 - `activeTab` — popup queries active tab
-- `scripting` — programmatic injection (future)
+- `scripting` — injects content scripts on refresh
 - `tabs` — REQUIRED for `chrome.tabs.query({ url: [...] })`; without it the query silently returns []
 
 ### Background message handler pattern
@@ -119,37 +124,33 @@ When adding a new adapter: always populate at least one stable ID field in `meta
 - Tooltip shows: `$/lb (X lb = $Y)` for weight items, `$P x Q = $T` for multi-qty, `$P` for single.
 
 ### Amazon lazy loading
-- `FETCH_AMAZON_ORDERS` fetches current year eagerly, responds immediately.
-- Older years fetched in background via `fetchOlderYearsInBackground()` in amazon.content.js.
-- Each completed year sent as `AMAZON_RECORDS_BATCH` to background, which saves and notifies popup.
-- Background fetch runs as long as the Amazon tab stays open; closing the popup does not stop it.
+- The content script fetches the current year, replies, then fetches older years and sends each as `RECORDS_BATCH`.
+- This runs as long as the Amazon tab stays open; closing the popup does not stop it.
 - Re-fetching is always safe — records are updated in place, never duplicated.
 
 ### Popup resize
 Width saved to `costcurve_popup_width` in `chrome.storage.local`. Range 380–900px.
-Drag handle in bottom-right corner. `chart.resize()` called during drag.
+Drag handle in bottom-right corner. Every chart's `resize()` is called during drag.
 
 ---
 
 ## Adapter Pattern
 
-```js
-class BaseAdapter {
-  constructor({ storeId, storeName, hostPatterns }) { ... }
-  matchesUrl(url) { ... }      // tests hostPatterns glob against url
-  normalizeRecord(raw) { }     // override: raw data --> Record shape above
-}
-```
-
-`registry.js` instantiates all adapters, exports `getAdapterForUrl(url)`.
+The contract, including every constructor option and the chart definitions, is documented in `adapters/adapter.interface.js`.
 
 ### Adding a new store
-1. `adapters/<name>.adapter.js` — extend BaseAdapter, implement normalizeRecord
-2. `adapters/<name>.content.js` — listen for `FETCH_<NAME>` message, return `{ ok, data }`
-3. `adapters/registry.js` — add `new YourAdapter()` to ADAPTERS
-4. `manifest.json` — add host_permissions + content_scripts entry
-5. `background.js fetchReceipts()` — add dispatch branch
-6. Set `metadata.orderId` or similar stable ID for dedup
+1. `adapters/<name>.adapter.js` — extend `BaseAdapter` and implement `normalizeRecord`. For a plain billing history page, extend `BillAdapter` instead; it only needs URLs.
+2. `adapters/<name>.content.js` — answer `COSTCURVE_FETCH`. For `BillAdapter`, just call `costcurveReadBills({ selectors })`.
+3. `adapters/registry.js` — add it to ADAPTERS
+4. `manifest.json` — add its `hostPatterns` to `host_permissions`
+5. Set a stable ID in `metadata` (`orderId` or similar) for dedup
+6. Add a test with fake pages, then run `npm test`
+
+### Charts
+An adapter's `charts` list decides what the popup shows: `spending`, `topItems` or `series` (your own lines and metrics). The default is spending + top items. Never put two units on one y axis; use separate charts or `metrics`.
+
+### Tests
+`npm test` runs `tests/*.test.js` in parallel against the real extension in headless Chromium with fake sites. Set `SHOTS=<folder>` to save popup screenshots.
 
 ---
 
@@ -160,15 +161,17 @@ class BaseAdapter {
 - API: `POST https://ecom-api.costco.com/ebusiness/order/v1/orders/graphql`
 - Headers: `Costco-X-Authorization: Bearer <idToken>`, `Costco-X-Wcs-Clientid: <clientID>`
 - Response: `data.receiptsWithCounts.receipts[]` -- full receipt + itemArray
+- Discounts are separate lines named `/<itemNumber>`; the adapter subtracts them from that item and keeps the amount in `item.discount`
+- Asks for 5 years, but Costco may return less
 - Dedup key: `metadata.receiptId` (transactionBarcode || invoiceNumber)
 
 ### Amazon + Whole Foods
-- Auth: cookie presence check (ubid-main) + .nav-line-1 element
+- Auth: session cookies; signed out, the order list is Amazon's sign-in page
 - Data: server-rendered HTML -- no API, must scrape DOM with DOMParser
-- Order list: `GET /your-orders/orders?timeFilter=year-YYYY&startIndex=N`
-- Order detail: `GET /gp/your-account/order-details?orderID=<id>` or fopo link
-- Qty text format: "Qty: 1", "Qty: 0.42 lb", "Qty: 0.73 @ $8.99/lb"
-- Whole Foods orders tagged with "Purchased at Whole Foods" in detail page, saved under storeId "wholefoods"
+- Order list: `GET /your-orders/orders?timeFilter=year-YYYY`, then follow the Next link
+- Order detail: the link on each order card. Regular orders tag each part with `data-component` (itemTitle, unitPrice)
+- Whole Foods qty text: "Qty: 1", "Qty: 0.42 lb", "Qty: 0.73 @ $8.99/lb"
+- Whole Foods orders have a "Purchased at Whole Foods" heading and are saved under storeId "wholefoods". Do not search the whole page: the site menu says "Whole Foods" everywhere
 - Dedup key: `metadata.orderId`
 
 ### CPAU (City of Palo Alto Utilities)
@@ -182,9 +185,12 @@ class BaseAdapter {
 - Dedup key: `record._id` ("cpau-elec-2024-03", "cpau-gas-2024-03")
 - API returns ~12 months; older records accumulate permanently in storage
 
+### PG&E, Con Edison, National Grid
+- Experimental: selectors have not been checked against real accounts. They read the open billing history page when the user refreshes.
+
 ### CVS
-- `cvs.content.js` runs in the page's MAIN world to reach CVS's webpack modules. `chrome.runtime` messaging does not exist there, so it has no manifest entry and no message listener.
-- `fetchCvsReceipts()` injects it with `chrome.scripting.executeScript`, calls `window.__costcurve_cvs_fetch(monthsBack)` and uses the returned `{ ok, data | error }`.
+- `cvs.content.js` runs in the page's MAIN world to reach CVS's webpack modules. `chrome.runtime` messaging does not exist there, so it has no message listener.
+- `CvsAdapter.fetchRaw()` injects it with `callPageScript()`, which calls `window.__costcurve_cvs_fetch(options)` and returns its `{ ok, data | error }`.
 - The orders module is found by method names, not id. It is not present on the homepage; use `/account/order/order-history`.
 - Dedup key: `metadata.orderId`
 
@@ -194,8 +200,7 @@ class BaseAdapter {
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| "Costco content script not loaded" | chrome.tabs.query silently returns [] | Ensure "tabs" in manifest.json permissions |
-| "Receiving end does not exist" after reloading the extension | Open tabs keep the old, disconnected script | Use askContentScript() in background.js, which injects the script and retries |
+| "Receiving end does not exist" after reloading the extension | Open tabs keep the old, disconnected script | Use askContentScript() in adapters/site.js, which injects the script and retries |
 | "Message channel closed before response" | sendResponse not guaranteed to be called | handleMessage returns value, listener does .then(sendResponse) |
 | Top Items chart plots $0 for some trips | unitPrice not parsed; lineTotal exists | Adapter back-calculates: unitPrice = lineTotal / qty |
 | Duplicate records on re-fetch | No stable ID, so the key falls back to date + total | Set `metadata.orderId` or similar in the adapter |

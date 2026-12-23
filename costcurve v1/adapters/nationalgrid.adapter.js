@@ -1,10 +1,13 @@
 /**
- * nationalgrid.adapter.js — National Grid (nationalgridus.com)
+ * nationalgrid.adapter.js - National Grid (nationalgridus.com)
+ *
+ * Experimental: the selectors in nationalgrid.content.js have not been checked
+ * against a real account.
  */
 
-import { BaseAdapter } from "./adapter.interface.js";
+import { BillAdapter } from "./bill.adapter.js";
 
-export class NationalGridAdapter extends BaseAdapter {
+export class NationalGridAdapter extends BillAdapter {
   constructor() {
     super({
       storeId: "nationalgrid",
@@ -15,24 +18,5 @@ export class NationalGridAdapter extends BaseAdapter {
         "https://www.nationalgrid.com/*",
       ],
     });
-  }
-
-  /**
-   * @param {object} raw  - sent by nationalgrid.content.js
-   *   {
-   *     billDate:    string,
-   *     totalAmount: string,
-   *     items: [{ name, price }]
-   *   }
-   */
-  normalizeRecord(raw) {
-    const date  = raw.billDate ? new Date(raw.billDate).toISOString() : new Date().toISOString();
-    const total = parseFloat((raw.totalAmount || "0").replace(/[^0-9.]/g, "")) || 0;
-    const items = (raw.items || []).map((i) => ({
-      name:  (i.name  || "Charge").trim(),
-      price: parseFloat((i.price || "0").replace(/[^0-9.]/g, "")) || 0,
-      qty:   1,
-    }));
-    return { date, total, items };
   }
 }

@@ -38,14 +38,14 @@
 
     <div id="no-store-msg" class="no-store hidden">
       <p>Navigate to a supported store to see your price history.</p>
-      <p class="supported-list">Costco · Whole Foods · Amazon · Energy Bills</p>
+      <p class="supported-list"></p>
     </div>
 
     <!-- ── Time filter bar ─────────────────────────────────────── -->
     <div id="filter-bar" class="filter-bar hidden">
       <button class="filter-btn" data-window="1D">1D</button>
       <button class="filter-btn" data-window="1W">1W</button>
-      <button class="filter-btn active" data-window="1M">1M</button>
+      <button class="filter-btn" data-window="1M">1M</button>
       <button class="filter-btn" data-window="3M">3M</button>
       <button class="filter-btn" data-window="1Y">1Y</button>
       <button class="filter-btn" data-window="YTD">YTD</button>
@@ -53,36 +53,9 @@
       <button class="filter-btn" data-window="ALL">All</button>
     </div>
 
+    <!-- Filled by popup.js from the adapter's chart list -->
     <!-- ── Charts ──────────────────────────────────────────────── -->
-    <div id="charts-section" class="charts-section hidden">
-
-      <div class="chart-block">
-        <div class="chart-header">
-          <span class="chart-title">Spending Trend</span>
-          <span id="spending-total" class="chart-subtitle"></span>
-        </div>
-        <canvas id="chart-spending" height="200"></canvas>
-        <div id="empty-spending" class="empty-state hidden">No data for this period</div>
-      </div>
-
-      <div class="chart-block">
-        <div class="chart-header">
-          <span class="chart-title">Top Items</span>
-          <div class="top-n-control">
-            <label for="top-n">Show top</label>
-            <select id="top-n">
-              <option value="5">5</option>
-              <option value="10" selected>10</option>
-              <option value="15">15</option>
-              <option value="20">20</option>
-            </select>
-          </div>
-        </div>
-        <canvas id="chart-items" height="220"></canvas>
-        <div id="empty-items" class="empty-state hidden">No items for this period</div>
-      </div>
-
-    </div>
+    <div id="charts-section" class="charts-section hidden"></div>
 
     <!-- ── Resize handle ─────────────────────────────────────── -->
     <div id="resize-handle" title="Drag to resize"></div>
