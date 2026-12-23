@@ -2,7 +2,6 @@
  * cpau.content.js — City of Palo Alto Utilities content script
  *
  * Runs on mycpau.cityofpaloalto.org.
- * - Extracts CSRF token + session cookies and sends AUTH_TOKENS to background.
  * - On FETCH_CPAU_USAGE, calls LoadUsageAjax (electricity kWh + cost) and
  *   LoadGasUsageAjax (therms + cost) using credentials:include, then returns
  *   parsed monthly records.
@@ -48,37 +47,10 @@
         const attr = document.querySelector("[data-meter-number]");
         if (attr) meterNumber = attr.getAttribute("data-meter-number") || "";
       }
-      return { cookies, csrfToken, meterNumber };
+      return { csrfToken, meterNumber };
     } catch (err) {
       console.error("[CostCurve] Error extracting CPAU tokens:", err);
       return null;
-    }
-  }
-
-  function sendAuthTokens() {
-    // Guard against extension context being invalidated after a reload
-    try {
-      if (!chrome.runtime || !chrome.runtime.id) {
-        clearInterval(window.__costcurve_cpau_interval);
-        return;
-      }
-    } catch (e) {
-      clearInterval(window.__costcurve_cpau_interval);
-      return;
-    }
-
-    const tokens = extractAuthTokens();
-    if (!tokens) return;
-    try {
-      chrome.runtime.sendMessage(
-        { type: "AUTH_TOKENS", data: { storeId: "cpau", tokens } },
-        function(res) {
-          if (chrome.runtime.lastError) return;
-          if (res && res.ok) console.log("[CostCurve] CPAU: auth tokens sent.");
-        }
-      );
-    } catch (e) {
-      clearInterval(window.__costcurve_cpau_interval);
     }
   }
 
@@ -235,14 +207,16 @@
 
     console.log("[CostCurve] CPAU: fetching electricity + gas data...");
 
+    var errors = [];
     var electricResult = await fetchElectricity(csrfToken, meterNumber).catch(function(e) {
-      console.warn("[CostCurve] CPAU electricity fetch failed:", e);
+      errors.push("Electricity: " + e.message);
       return [];
     });
     var gasResult = await fetchGas(csrfToken, meterNumber).catch(function(e) {
-      console.warn("[CostCurve] CPAU gas fetch failed:", e);
+      errors.push("Gas: " + e.message);
       return [];
     });
+    if (errors.length === 2) throw new Error(errors.join(" "));
 
     var all = electricResult.concat(gasResult);
     var filtered = all.filter(function(r) {
@@ -251,42 +225,16 @@
     });
 
     console.log("[CostCurve] CPAU: " + filtered.length + " records in range (" + all.length + " total).");
-    return filtered;
+    return { records: filtered, warning: errors[0] };
   }
 
   chrome.runtime.onMessage.addListener(function(message, _sender, sendResponse) {
-    if (message.type === "REQUEST_AUTH_TOKENS") {
-      sendResponse({ ok: true, data: extractAuthTokens() });
-      return true;
-    }
     if (message.type === "FETCH_CPAU_USAGE") {
       var data = message.data || {};
       fetchCPAUUsage(data.startDate, data.endDate)
-        .then(function(result) { sendResponse({ ok: true, data: result }); })
+        .then(function(result) { sendResponse({ ok: true, data: result.records, warning: result.warning }); })
         .catch(function(err)   { sendResponse({ ok: false, error: err.message }); });
       return true;
     }
   });
-
-  function boot() {
-    sendAuthTokens();
-    window.__costcurve_cpau_interval = setInterval(sendAuthTokens, 30000);
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot);
-  } else {
-    boot();
-  }
-
-  window.addEventListener("popstate", function() { setTimeout(sendAuthTokens, 1000); });
-
-  var observer = new MutationObserver(function() {
-    if (getCsrfToken()) {
-      sendAuthTokens();
-      observer.disconnect();
-    }
-  });
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true });
-  setTimeout(function() { observer.disconnect(); }, 10000);
 })();

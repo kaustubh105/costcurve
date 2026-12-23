@@ -5,7 +5,6 @@
  * {
  *   "<storeId>": {
  *     "storeName": "Costco",
- *     "_keys": { "<dedupKey>": true },
  *     "records": [
  *       {
  *         "id": "<uuid>",
@@ -23,18 +22,24 @@
  */
 
 const STORAGE_KEY = "costcurve_data";
+const WRITE_LOCK  = "costcurve_data_write";
 
 export async function loadAll() {
-  return new Promise((resolve) => {
-    chrome.storage.local.get(STORAGE_KEY, (result) => {
-      resolve(result[STORAGE_KEY] || {});
-    });
-  });
+  const result = await chrome.storage.local.get(STORAGE_KEY);
+  return result[STORAGE_KEY] || {};
 }
 
-async function saveAll(data) {
-  return new Promise((resolve) => {
-    chrome.storage.local.set({ [STORAGE_KEY]: data }, resolve);
+/**
+ * Run a load -> change -> save cycle under a lock shared by the service worker
+ * and the popup, so overlapping writes cannot drop each other's records.
+ * Rejects if the save fails (for example, storage quota exceeded).
+ */
+async function updateAll(change) {
+  return navigator.locks.request(WRITE_LOCK, async () => {
+    const data   = await loadAll();
+    const result = change(data);
+    await chrome.storage.local.set({ [STORAGE_KEY]: data });
+    return result;
   });
 }
 
@@ -44,7 +49,7 @@ async function saveAll(data) {
  * Priority:
  *  1. metadata.orderId        - Amazon order ID
  *  2. metadata.receiptId      - Costco transaction barcode / invoice number
- *  3. metadata.transactionNumber - Costco transaction number fallback
+ *  3. day + metadata.transactionNumber - Costco fallback (numbers repeat across days)
  *  4. record._id              - CPAU pre-built key ("cpau-elec-2024-03")
  *  5. metadata._id            - adapter-set key
  *  6. metadata.period         - CPAU period fallback ("2024-03")
@@ -54,39 +59,64 @@ function dedupKey(storeId, record) {
   const m = record.metadata || {};
   if (m.orderId)           return storeId + ":" + m.orderId;
   if (m.receiptId)         return storeId + ":" + m.receiptId;
-  if (m.transactionNumber) return storeId + ":" + m.transactionNumber;
+  const day = (record.date || "").slice(0, 10);
+  if (m.transactionNumber) return storeId + ":" + day + ":txn" + m.transactionNumber;
   if (record._id)          return storeId + ":" + record._id;
   if (m._id)               return storeId + ":" + m._id;
   if (m.period)            return storeId + ":" + m.period + ":" + (m.utilityType || "");
-  const day = (record.date || "").slice(0, 10);
   return storeId + ":" + day + ":" + (record.total || 0);
 }
 
+// JSON with sorted keys: chrome.storage does not preserve key order
+function canonical(value) {
+  return JSON.stringify(value, (_key, v) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]]))
+      : v
+  );
+}
+
+// True if replacing existing with incoming would drop items or the total,
+// which means the re-fetch was incomplete rather than the purchase changing.
+function losesDetail(existing, incoming) {
+  const hadItems = (existing.items || []).length > 0;
+  const hasItems = (incoming.items || []).length > 0;
+  return (hadItems && !hasItems) || (!!existing.total && !incoming.total);
+}
+
 /**
- * Add a purchase record, skipping exact duplicates.
- * @returns {string|null} new record id, or null if duplicate
+ * Save records for a store. A record already stored (same dedup key) is
+ * updated in place, so partial bills and incomplete orders are corrected by a
+ * later refresh. It is left alone if the new copy has less detail.
+ * @returns {{ added: number, updated: number }}
  */
-export async function addRecord(storeId, storeName, record) {
-  const data = await loadAll();
-  if (!data[storeId]) {
-    data[storeId] = { storeName, records: [], _keys: {} };
-  }
-  if (!data[storeId]._keys) {
-    const keys = {};
-    for (const r of data[storeId].records) {
-      keys[dedupKey(storeId, r)] = true;
+export async function saveRecords(storeId, storeName, records) {
+  if (records.length === 0) return { added: 0, updated: 0 };
+  return updateAll((data) => {
+    const store = data[storeId] || (data[storeId] = { storeName, records: [] });
+    delete store._keys; // index stored by older versions, no longer used
+
+    const indexByKey = new Map(store.records.map((r, i) => [dedupKey(storeId, r), i]));
+    let added = 0;
+    let updated = 0;
+    for (const record of records) {
+      const key = dedupKey(storeId, record);
+      const i   = indexByKey.get(key);
+      if (i === undefined) {
+        const id = storeId + "_" + Date.now() + "_" + Math.random().toString(36).slice(2);
+        indexByKey.set(key, store.records.length);
+        store.records.push({ id, ...record });
+        added++;
+        continue;
+      }
+      const existing = store.records[i];
+      const next     = { id: existing.id, ...record };
+      if (losesDetail(existing, record) || canonical(existing) === canonical(next)) continue;
+      store.records[i] = next;
+      updated++;
     }
-    data[storeId]._keys = keys;
-  }
-
-  const key = dedupKey(storeId, record);
-  if (data[storeId]._keys[key]) return null;
-
-  const id = storeId + "_" + Date.now() + "_" + Math.random().toString(36).slice(2);
-  data[storeId]._keys[key] = true;
-  data[storeId].records.push({ id, ...record });
-  await saveAll(data);
-  return id;
+    return { added, updated };
+  });
 }
 
 /**
@@ -174,9 +204,7 @@ export function getTopItems(records, topN = 10) {
  * Delete all data for a store.
  */
 export async function clearStore(storeId) {
-  const data = await loadAll();
-  delete data[storeId];
-  await saveAll(data);
+  await updateAll((data) => { delete data[storeId]; });
 }
 
 /**

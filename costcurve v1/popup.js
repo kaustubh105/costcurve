@@ -36,6 +36,7 @@ const btnRefresh     = document.getElementById("btn-refresh");
 const btnClear       = document.getElementById("btn-clear");
 const btnExport      = document.getElementById("btn-export");
 const bgFetchPill    = document.getElementById("bg-fetch-pill");
+const statusMsg      = document.getElementById("status-msg");
 
 // ── Boot ───────────────────────────────────────────────────────────────────
 async function init() {
@@ -47,6 +48,7 @@ async function init() {
   if (!storeId) {
     showLoading(false);
     noStoreMsg.classList.remove("hidden");
+    btnRefresh.disabled = true;
     return;
   }
 
@@ -279,14 +281,19 @@ topNSelect.addEventListener("change", async () => {
 btnRefresh.addEventListener("click", async () => {
   btnRefresh.textContent = "…";
   btnRefresh.disabled = true;
+  showStatus("");
   showLoading(true);
 
   try {
     // Ask the background to re-fetch from the live store API
     const res = await askBackground({ type: "FETCH_RECEIPTS", storeId: currentStoreId });
     if (!res?.ok) {
-      console.warn("[CostCurve] Refresh failed:", res?.error);
-      // Still re-render with whatever data we have
+      // Charts still re-render below with whatever is already stored
+      showStatus(res?.error || "Refresh failed. Please try again.", true);
+    } else if (res.warning) {
+      showStatus("Some data could not be loaded. " + res.warning, true);
+    } else {
+      showStatus(res.added + " new, " + res.updated + " updated.");
     }
     // Amazon returns current year immediately; older years stream in via AMAZON_RECORDS_BATCH
     if (currentStoreId === "amazon" && res?.backgroundFetching) {
@@ -294,7 +301,7 @@ btnRefresh.addEventListener("click", async () => {
       showBgFetchPill(true);
     }
   } catch (err) {
-    console.warn("[CostCurve] Refresh error:", err);
+    showStatus("Refresh failed: " + err.message, true);
   }
 
   await renderCharts();
@@ -331,7 +338,13 @@ btnClear.addEventListener("click", async () => {
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 function askBackground(msg) {
-  return new Promise((resolve) => chrome.runtime.sendMessage(msg, resolve));
+  return chrome.runtime.sendMessage(msg);
+}
+
+function showStatus(text, isError = false) {
+  statusMsg.textContent = text;
+  statusMsg.classList.toggle("error", isError);
+  statusMsg.classList.toggle("hidden", !text);
 }
 
 function showLoading(show) {
@@ -386,6 +399,9 @@ chrome.runtime.onMessage.addListener((message) => {
   if (message.type === "AMAZON_FETCH_COMPLETE") {
     amazonBackgroundFetch = false;
     showBgFetchPill(false);
+    if (message.failedYears?.length) {
+      showStatus("Could not load Amazon orders for " + message.failedYears.join(", ") + ". Refresh to try again.", true);
+    }
     renderCharts();
   }
 });

@@ -1,13 +1,11 @@
 /**
  * costco.content.js — CostCurve Costco content script
  *
- * Runs on costco.com. Two jobs:
- *  1. Extract idToken + clientID from localStorage and report them to the
- *     background service worker (AUTH_TOKENS). This happens on load and every
- *     30 s so tokens stay fresh.
- *  2. When the background worker asks for receipts (FETCH_COSTCO_RECEIPTS),
- *     call Costco's GraphQL API directly from this page context (which already
- *     has the right cookies / auth headers) and return the raw receipt array.
+ * Runs on costco.com. When the background worker asks for receipts
+ * (FETCH_COSTCO_RECEIPTS), reads the login token from localStorage, calls
+ * Costco's GraphQL API from this page context and returns the raw receipt
+ * array. The token is only used for that request; it is never stored or sent
+ * to the rest of the extension.
  *
  * The background.js then calls CostcoAdapter.normalizeRecord() on each raw
  * receipt and persists the result via storage.js.
@@ -30,31 +28,6 @@
     }
   }
 
-  function sendAuthTokens() {
-    // Guard against extension context being invalidated after a reload
-    try {
-      if (!chrome.runtime || !chrome.runtime.id) return;
-    } catch (e) { return; }
-
-    const tokens = extractAuthTokens();
-    if (!tokens) {
-      console.log("[CostCurve] Costco: no auth tokens found (not logged in?)");
-      return;
-    }
-    try {
-      chrome.runtime.sendMessage(
-        { type: "AUTH_TOKENS", data: { storeId: "costco", tokens } },
-        (res) => {
-          if (chrome.runtime.lastError) return;
-          if (res && res.ok) console.log("[CostCurve] Costco: auth tokens sent.");
-        }
-      );
-    } catch (e) {
-      // Context invalidated — stop the interval
-      clearInterval(window.__costcurve_interval);
-    }
-  }
-
   const GQL_QUERY = "query receiptsWithCounts($startDate: String!, $endDate: String!) { receiptsWithCounts(startDate: $startDate, endDate: $endDate) { receipts { warehouseName warehouseShortName warehouseNumber warehouseAddress1 warehouseAddress2 warehouseCity warehouseState warehouseCountry warehousePostalCode receiptType documentType transactionDateTime transactionDate companyNumber operatorNumber registerNumber transactionNumber transactionType transactionBarcode total subTotal taxes instantSavings invoiceNumber sequenceNumber membershipNumber totalItemCount itemArray { itemNumber itemDescription01 itemDescription02 itemIdentifier itemDepartmentNumber unit amount taxFlag itemUnitPriceAmount fuelUnitQuantity fuelGradeCode fuelGradeDescription fuelUomCode fuelUomDescription } tenderArray { tenderTypeCode tenderTypeName tenderDescription amountTender displayAccountNumber approvalNumber transactionID } subTaxes { tax1 tax2 tax3 tax4 aTaxPercent aTaxLegend aTaxAmount bTaxPercent bTaxLegend bTaxAmount cTaxPercent cTaxLegend cTaxAmount dTaxAmount } } } }";
 
   async function fetchReceiptsFromAPI(startDate, endDate) {
@@ -62,7 +35,7 @@
     if (!tokens) throw new Error("No auth tokens — please log in to Costco.com");
 
     if (!tokens.idToken || tokens.idToken === "null") {
-      throw new Error("Costco idToken missing or invalid. Hard-refresh Costco.com and wait 30 s, then try again.");
+      throw new Error("Costco idToken missing or invalid. Hard-refresh Costco.com, then try again.");
     }
     if (!tokens.clientID || tokens.clientID === "null") {
       throw new Error("Costco clientID missing or invalid. Hard-refresh Costco.com and try again.");
@@ -86,7 +59,7 @@
 
     if (!response.ok) {
       if (response.status === 403) {
-        throw new Error("Costco tokens expired (403). Hard-refresh Costco.com (Ctrl+Shift+R), wait 30 s, then try again.");
+        throw new Error("Costco tokens expired (403). Hard-refresh Costco.com (Ctrl+Shift+R), then try again.");
       }
       throw new Error("Costco API error: " + response.status);
     }
@@ -98,11 +71,6 @@
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message.type === "REQUEST_AUTH_TOKENS") {
-      sendResponse({ ok: true, data: extractAuthTokens() });
-      return true;
-    }
-
     if (message.type === "FETCH_COSTCO_RECEIPTS") {
       const data = message.data || {};
       fetchReceiptsFromAPI(data.startDate, data.endDate)
@@ -112,16 +80,4 @@
     }
   });
 
-  function boot() {
-    sendAuthTokens();
-    window.__costcurve_interval = setInterval(sendAuthTokens, 30000);
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot);
-  } else {
-    boot();
-  }
-
-  window.addEventListener("popstate", function() { setTimeout(sendAuthTokens, 1000); });
 })();

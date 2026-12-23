@@ -2,24 +2,18 @@
  * background.js - CostCurve Service Worker
  */
 
-import { addRecord }        from "./storage.js";
+import { saveRecords }      from "./storage.js";
 import { getAdapterForUrl } from "./adapters/registry.js";
 import { CostcoAdapter }    from "./adapters/costco.adapter.js";
 import { CpauAdapter }      from "./adapters/cpau.adapter.js";
 import { AmazonAdapter }    from "./adapters/amazon.adapter.js";
 import { CvsAdapter }       from "./adapters/cvs.adapter.js";
 
-const AUTH_STORAGE_KEY = "costcurve_auth_tokens";
-
-async function saveAuthTokens(storeId, tokens) {
-  return new Promise((resolve) => {
-    chrome.storage.local.get(AUTH_STORAGE_KEY, (result) => {
-      const all = result[AUTH_STORAGE_KEY] || {};
-      all[storeId] = tokens;
-      chrome.storage.local.set({ [AUTH_STORAGE_KEY]: all }, resolve);
-    });
-  });
-}
+// Older versions copied site login tokens and cookies into storage. Nothing
+// used them, so remove any that are still there.
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.storage.local.remove("costcurve_auth_tokens");
+});
 
 // Broadcast a message to the popup if it is open (ignore if not)
 function notifyPopup(msg) {
@@ -41,12 +35,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 async function handleMessage(message) {
   switch (message.type) {
 
-    case "AUTH_TOKENS": {
-      const { storeId, tokens } = message.data;
-      await saveAuthTokens(storeId, tokens);
-      return { ok: true };
-    }
-
     case "GET_ADAPTER": {
       const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
       const url  = tabs[0] && tabs[0].url ? tabs[0].url : "";
@@ -59,31 +47,22 @@ async function handleMessage(message) {
     case "FETCH_RECEIPTS": {
       const { storeId } = message;
       const result = await fetchReceipts(storeId);
-      return { ok: true, ...(result || {}) };
+      return { ok: true, ...result };
     }
 
     // Batch of older-year records pushed by amazon.content.js
     case "AMAZON_RECORDS_BATCH": {
       const { records, year } = message.data || {};
-      const adapter = new AmazonAdapter();
-      let amazonCount = 0;
-      let wfCount = 0;
-      for (const raw of (records || [])) {
-        const record = adapter.normalizeRecord(raw);
-        const isWF = (record.storeName || "").toLowerCase().includes("whole foods");
-        const sid  = isWF ? "wholefoods" : "amazon";
-        const sname = isWF ? "Whole Foods Market" : (record.storeName || "Amazon");
-        await addRecord(sid, sname, record);
-        if (isWF) wfCount++; else amazonCount++;
-      }
-      console.log("[CostCurve] Amazon batch " + year + ": saved " + amazonCount + " Amazon + " + wfCount + " WF records.");
+      const { added, updated } = await saveAmazonRecords(records || []);
+      console.log("[CostCurve] Amazon batch " + year + ": " + added + " new, " + updated + " updated.");
       notifyPopup({ type: "STORAGE_UPDATED", storeId: "amazon" });
       return { ok: true };
     }
 
     case "AMAZON_FETCH_COMPLETE": {
       console.log("[CostCurve] Amazon: all years fetched.");
-      notifyPopup({ type: "AMAZON_FETCH_COMPLETE" });
+      const failedYears = (message.data && message.data.failedYears) || [];
+      notifyPopup({ type: "AMAZON_FETCH_COMPLETE", failedYears });
       return { ok: true };
     }
 
@@ -92,12 +71,14 @@ async function handleMessage(message) {
   }
 }
 
+// Each fetcher returns { added, updated } plus optional warning / backgroundFetching.
+// Anything it throws is shown to the user in the popup.
 async function fetchReceipts(storeId) {
   if (storeId === "costco")                              return fetchCostcoReceipts();
   if (storeId === "cpau")                                return fetchCpauReceipts();
   if (storeId === "amazon" || storeId === "wholefoods") return fetchAmazonReceipts();
   if (storeId === "cvs")                                 return fetchCvsReceipts();
-  throw new Error("No fetch implementation for storeId: " + storeId);
+  throw new Error("Refreshing this site is not supported yet.");
 }
 
 // ---------- Costco ----------
@@ -133,13 +114,8 @@ async function fetchCostcoReceipts() {
   }
 
   const adapter = new CostcoAdapter();
-  let saved = 0;
-  for (const raw of (response.data || [])) {
-    const record = adapter.normalizeRecord(raw);
-    await addRecord("costco", record.storeName || "Costco", record);
-    saved++;
-  }
-  console.log("[CostCurve] Costco: saved " + saved + " receipts.");
+  const records = (response.data || []).map((raw) => adapter.normalizeRecord(raw));
+  return saveRecords("costco", "Costco", records);
 }
 
 // ---------- CPAU ----------
@@ -179,19 +155,22 @@ async function fetchCpauReceipts() {
   }
 
   const adapter = new CpauAdapter();
-  let saved = 0;
-  for (const raw of (response.data || [])) {
-    const record    = adapter.normalizeRecord(raw);
-    const utilLabel = (raw.metadata && raw.metadata.utilityType === "gas")
-      ? "City of Palo Alto Utilities - Gas"
-      : "City of Palo Alto Utilities - Electricity";
-    await addRecord("cpau", utilLabel, record);
-    saved++;
-  }
-  console.log("[CostCurve] CPAU: saved " + saved + " utility records.");
+  const records = (response.data || []).map((raw) => adapter.normalizeRecord(raw));
+  const saved   = await saveRecords("cpau", adapter.storeName, records);
+  return { ...saved, warning: response.warning };
 }
 
 // ---------- Amazon / Whole Foods ----------
+
+// Amazon order history also contains Whole Foods orders; store them separately
+async function saveAmazonRecords(raws) {
+  const adapter = new AmazonAdapter();
+  const records = raws.map((raw) => adapter.normalizeRecord(raw));
+  const isWF    = (r) => (r.storeName || "").toLowerCase().includes("whole foods");
+  const amazon  = await saveRecords("amazon", "Amazon", records.filter((r) => !isWF(r)));
+  const wf      = await saveRecords("wholefoods", "Whole Foods Market", records.filter(isWF));
+  return { added: amazon.added + wf.added, updated: amazon.updated + wf.updated };
+}
 
 async function fetchAmazonReceipts() {
   const tabs = await chrome.tabs.query({ url: ["https://www.amazon.com/*"] });
@@ -217,19 +196,8 @@ async function fetchAmazonReceipts() {
   }
 
   // Save eagerly-fetched records (current year); older years arrive via AMAZON_RECORDS_BATCH
-  const adapter = new AmazonAdapter();
-  let amazonCount = 0;
-  let wfCount = 0;
-  for (const raw of (response.data || [])) {
-    const record = adapter.normalizeRecord(raw);
-    const isWF   = (record.storeName || "").toLowerCase().includes("whole foods");
-    const sid    = isWF ? "wholefoods" : "amazon";
-    const sname  = isWF ? "Whole Foods Market" : (record.storeName || "Amazon");
-    await addRecord(sid, sname, record);
-    if (isWF) wfCount++; else amazonCount++;
-  }
-  console.log("[CostCurve] Amazon (eager): saved " + amazonCount + " Amazon + " + wfCount + " WF records.");
-  return { backgroundFetching: response.backgroundFetching || false };
+  const saved = await saveAmazonRecords(response.data || []);
+  return { ...saved, backgroundFetching: response.backgroundFetching || false };
 }
 
 // ---------- CVS ----------
@@ -264,13 +232,8 @@ async function fetchCvsReceipts() {
   }
 
   const adapter = new CvsAdapter();
-  let saved = 0;
-  for (const raw of (response.data || [])) {
-    const record = adapter.normalizeRecord(raw);
-    await addRecord("cvs", record.storeName || "CVS", record);
-    saved++;
-  }
-  console.log("[CostCurve] CVS: saved " + saved + " orders.");
+  const records = (response.data || []).map((raw) => adapter.normalizeRecord(raw));
+  return saveRecords("cvs", "CVS", records);
 }
 
 // ---------- Tab listener ----------

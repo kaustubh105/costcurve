@@ -100,6 +100,19 @@ button:hover { background: var(--bg-hover); border-color: var(--accent); }
   50%       { opacity: 0.3; }
 }
 
+/* Refresh result */
+.status-msg {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+.status-msg.error { color: var(--accent2); border-color: var(--accent2); }
+
 .no-store {
   text-align: center;
   padding: 28px 12px;

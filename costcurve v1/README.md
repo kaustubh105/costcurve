@@ -19,7 +19,8 @@ The popup is resizable — drag the handle in the bottom-right corner (380px–9
 | Amazon (amazon.com) | Order history scraped from order pages (up to 3 years, lazy-loaded) |
 | Whole Foods (via Amazon) | Orders tagged "Purchased at Whole Foods Market", fetched alongside Amazon |
 | City of Palo Alto Utilities | Monthly electricity (kWh) + gas (therms) usage and cost |
-| PG&E, Con Edison, National Grid | Auth extraction only (stubs — extend as needed) |
+| CVS (cvs.com) | Order history (18 months), refreshed from the order history page |
+| PG&E, Con Edison, National Grid | Stubs, refresh not supported yet |
 
 ---
 
@@ -53,7 +54,7 @@ The background fetch continues as long as the Amazon tab stays open — closing 
 
 ### Deduplication
 
-Every record gets a stable dedup key before being saved. Re-fetching the same data never creates duplicates:
+Every record gets a stable dedup key before being saved. Re-fetching updates the stored record and never creates duplicates:
 
 | Source | Key |
 |---|---|
@@ -62,7 +63,7 @@ Every record gets a stable dedup key before being saved. Re-fetching the same da
 | CPAU | `_id` (e.g. `cpau-elec-2024-03`) |
 | Fallback | `date + total` |
 
-This means CPAU data accumulates permanently month over month — the API only returns ~12 months but older records are never overwritten.
+This means CPAU data accumulates permanently month over month — the API only returns ~12 months but older records are kept.
 
 ### By-weight items
 
@@ -79,7 +80,6 @@ All data lives in `chrome.storage.local` under key `costcurve_data`:
 {
   "amazon": {
     "storeName": "Amazon",
-    "_keys": { "amazon:123-4567890-1234567": true },
     "records": [...]
   },
   "cpau": { ... }
@@ -103,7 +103,7 @@ Click the **⊘** button in the popup header to clear all stored data for the cu
 3. Add `new YourAdapter()` to `ADAPTERS` in `adapters/registry.js`
 4. Add `host_permissions` + `content_scripts` entries to `manifest.json`
 5. Add a dispatch branch to `fetchReceipts()` in `background.js`
-6. Set a stable dedup field in `metadata` (e.g. `metadata.orderId`) — `storage.addRecord` handles the rest
+6. Set a stable dedup field in `metadata` (e.g. `metadata.orderId`) — `storage.saveRecords` handles the rest
 
 ---
 
@@ -136,4 +136,4 @@ costcurve v1/
 - **`tabs` permission required** — `chrome.tabs.query({ url })` silently returns `[]` without it
 - **CPAU requires the dashboard page** — CSRF token only present after logging in to mycpau.cityofpaloalto.org
 - **Amazon fetch stops if the Amazon tab is closed** mid-fetch; re-fetching is safe (dedup prevents duplicates)
-- Stub adapters (Whole Foods standalone, PG&E, ConEd, National Grid) extract auth tokens but don't fetch real data
+- Stub adapters (Whole Foods standalone, PG&E, ConEd, National Grid) don't fetch real data

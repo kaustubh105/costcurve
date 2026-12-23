@@ -30,24 +30,20 @@ popup.js
                                   --> site API (page context, live cookies)
                               <-- raw records
                               --> adapter.normalizeRecord()
-                              --> storage.addRecord()       (dedup, save)
-  <-- { ok: true }
+                              --> storage.saveRecords()     (upsert by dedup key)
+  <-- { ok: true, added, updated, warning? }  or  { ok: false, error }  (shown in popup)
   --> renderCharts()      reads chrome.storage.local
 
 Amazon background batches (content script --> background, no popup involvement):
-  amazon.content.js  --> AMAZON_RECORDS_BATCH --> background.js --> addRecord()
+  amazon.content.js  --> AMAZON_RECORDS_BATCH --> background.js --> saveRecords()
                                               --> notifyPopup(STORAGE_UPDATED)
   amazon.content.js  --> AMAZON_FETCH_COMPLETE --> background.js
                                                --> notifyPopup(AMAZON_FETCH_COMPLETE)
   popup.js listens for STORAGE_UPDATED / AMAZON_FETCH_COMPLETE and re-renders silently
 ```
 
-### Auth token flow
-
-Content scripts run passively on matched pages. On load and every 30 s they call `sendAuthTokens()`:
-1. Guard: check `chrome.runtime.id` — if missing (context invalidated after reload) clear interval silently
-2. Extract tokens (localStorage, hidden inputs, cookies)
-3. Send `AUTH_TOKENS` --> background saves to `costcurve_auth_tokens` in storage
+### Auth
+Content scripts read login tokens from the page only while handling a fetch, use them for that request, and never store them or send them to the background. Do not add token storage.
 
 ---
 
@@ -73,7 +69,6 @@ Key: `costcurve_data`
 {
   "<storeId>": {
     storeName: string,
-    _keys: { "<dedupKey>": true },   // dedup index
     records: [
       {
         id: string,           // "<storeId>_<timestamp>_<random>"
@@ -94,11 +89,15 @@ Key: `costcurve_data`
 }
 ```
 
+### Writes (storage.js saveRecords)
+- All writes go through `updateAll()`, which holds a `navigator.locks` lock shared by the worker and popup. Never write `costcurve_data` directly.
+- A record with an existing key is updated in place, unless the new copy lost its items or total (incomplete fetch).
+
 ### Deduplication (storage.js dedupKey)
 Priority order:
 1. `metadata.orderId` — Amazon order ID
 2. `metadata.receiptId` — Costco barcode/invoice
-3. `metadata.transactionNumber` — Costco fallback
+3. day + `metadata.transactionNumber` — Costco fallback (numbers repeat across days)
 4. `record._id` — CPAU pre-built key (e.g. "cpau-elec-2024-03")
 5. `metadata._id`
 6. `metadata.period + utilityType` — CPAU fallback
@@ -124,7 +123,7 @@ When adding a new adapter: always populate at least one stable ID field in `meta
 - Older years fetched in background via `fetchOlderYearsInBackground()` in amazon.content.js.
 - Each completed year sent as `AMAZON_RECORDS_BATCH` to background, which saves and notifies popup.
 - Background fetch runs as long as the Amazon tab stays open; closing the popup does not stop it.
-- Re-fetching is always safe — dedup prevents duplicates.
+- Re-fetching is always safe — records are updated in place, never duplicated.
 
 ### Popup resize
 Width saved to `costcurve_popup_width` in `chrome.storage.local`. Range 380–900px.
@@ -196,10 +195,10 @@ class BaseAdapter {
 | Symptom | Cause | Fix |
 |---|---|---|
 | "Costco content script not loaded" | chrome.tabs.query silently returns [] | Ensure "tabs" in manifest.json permissions |
-| "Extension context invalidated" | Old content script interval fires after reload | sendAuthTokens() guards with chrome.runtime.id check |
+| "content script not loaded" after reloading the extension | Open tabs keep the old, disconnected script | Refresh the site's tab |
 | "Message channel closed before response" | sendResponse not guaranteed to be called | handleMessage returns value, listener does .then(sendResponse) |
 | Top Items chart plots $0 for some trips | unitPrice not parsed; lineTotal exists | Adapter back-calculates: unitPrice = lineTotal / qty |
-| Duplicate records on re-fetch | No dedup | storage.addRecord() checks _keys index |
+| Duplicate records on re-fetch | No stable ID, so the key falls back to date + total | Set `metadata.orderId` or similar in the adapter |
 | File corrupted with markdown links | AI wrote [foo](http://foo) in JS | Rewrite via bash heredoc; grep -c 'http://' to verify |
 | File truncated or stale in bash | Sandbox cache lag | Use bash cat > heredoc; verify with tail immediately |
 

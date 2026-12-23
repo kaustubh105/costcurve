@@ -14,27 +14,6 @@
 
   console.log("[CostCurve] Amazon content script loaded");
 
-  // ── Auth ───────────────────────────────────────────────────────────────
-
-  function isLoggedIn() {
-    return document.cookie.includes("ubid-main") ||
-      !!document.querySelector(".nav-line-1");
-  }
-
-  function sendAuthTokens() {
-    try {
-      if (!chrome.runtime || !chrome.runtime.id) { clearInterval(window.__costcurve_amazon_interval); return; }
-    } catch (e) { clearInterval(window.__costcurve_amazon_interval); return; }
-
-    if (!isLoggedIn()) return;
-    try {
-      chrome.runtime.sendMessage(
-        { type: "AUTH_TOKENS", data: { storeId: "amazon", tokens: { loggedIn: true } } },
-        function(res) { if (chrome.runtime.lastError) return; }
-      );
-    } catch (e) { clearInterval(window.__costcurve_amazon_interval); }
-  }
-
   // ── Helpers ────────────────────────────────────────────────────────────
 
   function parsePrice(str) {
@@ -109,6 +88,10 @@
       var res = await fetch(url, { credentials: "include" });
       if (!res.ok) throw new Error("Amazon orders list error " + res.status + " for year " + year);
       var html = await res.text();
+      // Signed out, Amazon answers with its sign-in page instead of an error
+      if (/\/ap\/signin/.test(res.url) || /<form[^>]+name="signIn"/.test(html)) {
+        throw new Error("Please sign in to Amazon, then try again.");
+      }
       var result = parseOrderListHtml(html);
 
       allOrders = allOrders.concat(result.orders);
@@ -239,6 +222,7 @@
   // ── Background fetch for older years ──────────────────────────────────
 
   async function fetchOlderYearsInBackground(years) {
+    var failedYears = [];
     for (var i = 0; i < years.length; i++) {
       var year = years[i];
       try {
@@ -259,6 +243,7 @@
 
         await delay(500); // Polite pause between years
       } catch (e) {
+        failedYears.push(year);
         console.warn("[CostCurve] Amazon (background): failed year " + year + ":", e.message);
       }
     }
@@ -268,7 +253,7 @@
       if (!chrome.runtime || !chrome.runtime.id) return;
     } catch (e) { return; }
     chrome.runtime.sendMessage(
-      { type: "AMAZON_FETCH_COMPLETE" },
+      { type: "AMAZON_FETCH_COMPLETE", data: { failedYears: failedYears } },
       function(res) { if (chrome.runtime.lastError) return; }
     );
     console.log("[CostCurve] Amazon (background): all years complete.");
@@ -277,11 +262,6 @@
   // ── Message listener ───────────────────────────────────────────────────
 
   chrome.runtime.onMessage.addListener(function(message, _sender, sendResponse) {
-    if (message.type === "REQUEST_AUTH_TOKENS") {
-      sendResponse({ ok: true, data: { loggedIn: isLoggedIn() } });
-      return true;
-    }
-
     if (message.type === "FETCH_AMAZON_ORDERS") {
       var data = message.data || {};
       var currentYear = new Date().getFullYear();
@@ -313,19 +293,4 @@
       return true; // Keep message channel open for sendResponse
     }
   });
-
-  // ── Boot ──────────────────────────────────────────────────────────────
-
-  function boot() {
-    sendAuthTokens();
-    window.__costcurve_amazon_interval = setInterval(sendAuthTokens, 30000);
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot);
-  } else {
-    boot();
-  }
-
-  window.addEventListener("popstate", function() { setTimeout(sendAuthTokens, 1000); });
 })();
