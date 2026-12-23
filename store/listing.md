@@ -65,7 +65,7 @@ Upload `dist/costcurve-1.0.0.zip` (built with `npm run package`), then copy thes
 
 Then tick all three certifications: no selling or transferring data, no unrelated use, and no use for creditworthiness or lending.
 
-**Privacy policy URL:** the public address of `privacy-policy.md`.
+**Privacy policy URL:** https://github.com/kaustubh105/costcurve/blob/main/store/privacy-policy.md
 
 ## Distribution
 
