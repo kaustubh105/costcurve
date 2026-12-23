@@ -81,6 +81,19 @@ async function fetchReceipts(storeId) {
   throw new Error("Refreshing this site is not supported yet.");
 }
 
+// Send a message to a site's content script. Tabs that were open when the
+// extension was installed, updated or reloaded have no working script, so if
+// nothing answers, inject it and try once more.
+async function askContentScript(tabId, file, message) {
+  try {
+    return await chrome.tabs.sendMessage(tabId, message);
+  } catch (err) {
+    if (!err.message || !err.message.includes("Receiving end does not exist")) throw err;
+    await chrome.scripting.executeScript({ target: { tabId }, files: [file] });
+    return chrome.tabs.sendMessage(tabId, message);
+  }
+}
+
 // ---------- Costco ----------
 
 async function fetchCostcoReceipts() {
@@ -96,18 +109,10 @@ async function fetchCostcoReceipts() {
   startDate.setFullYear(startDate.getFullYear() - 5);
   const fmt = (d) => d.toLocaleDateString("en-US", { year: "numeric", month: "2-digit", day: "2-digit" });
 
-  let response;
-  try {
-    response = await chrome.tabs.sendMessage(tabs[0].id, {
-      type: "FETCH_COSTCO_RECEIPTS",
-      data: { startDate: fmt(startDate), endDate: fmt(endDate) },
-    });
-  } catch (err) {
-    if (err.message && err.message.includes("Receiving end does not exist")) {
-      throw new Error("Costco content script not loaded. Please refresh Costco.com and try again.");
-    }
-    throw err;
-  }
+  const response = await askContentScript(tabs[0].id, "adapters/costco.content.js", {
+    type: "FETCH_COSTCO_RECEIPTS",
+    data: { startDate: fmt(startDate), endDate: fmt(endDate) },
+  });
 
   if (!response || !response.ok) {
     throw new Error((response && response.error) || "Failed to fetch receipts from Costco.");
@@ -137,18 +142,10 @@ async function fetchCpauReceipts() {
   const startDate = new Date(now.getFullYear() - 3, 0, 1).toISOString();
   const endDate   = now.toISOString();
 
-  let response;
-  try {
-    response = await chrome.tabs.sendMessage(tabs[0].id, {
-      type: "FETCH_CPAU_USAGE",
-      data: { startDate, endDate },
-    });
-  } catch (err) {
-    if (err.message && err.message.includes("Receiving end does not exist")) {
-      throw new Error("CPAU content script not loaded. Please refresh the CPAU page and try again.");
-    }
-    throw err;
-  }
+  const response = await askContentScript(tabs[0].id, "adapters/cpau.content.js", {
+    type: "FETCH_CPAU_USAGE",
+    data: { startDate, endDate },
+  });
 
   if (!response || !response.ok) {
     throw new Error((response && response.error) || "Failed to fetch usage from CPAU.");
@@ -178,18 +175,10 @@ async function fetchAmazonReceipts() {
     throw new Error("Please open amazon.com in a tab (while logged in) and try again.");
   }
 
-  let response;
-  try {
-    response = await chrome.tabs.sendMessage(tabs[0].id, {
-      type: "FETCH_AMAZON_ORDERS",
-      data: { yearsBack: 3 },
-    });
-  } catch (err) {
-    if (err.message && err.message.includes("Receiving end does not exist")) {
-      throw new Error("Amazon content script not loaded. Please refresh amazon.com and try again.");
-    }
-    throw err;
-  }
+  const response = await askContentScript(tabs[0].id, "adapters/amazon.content.js", {
+    type: "FETCH_AMAZON_ORDERS",
+    data: { yearsBack: 3 },
+  });
 
   if (!response || !response.ok) {
     throw new Error((response && response.error) || "Failed to fetch orders from Amazon.");

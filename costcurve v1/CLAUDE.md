@@ -195,7 +195,7 @@ class BaseAdapter {
 | Symptom | Cause | Fix |
 |---|---|---|
 | "Costco content script not loaded" | chrome.tabs.query silently returns [] | Ensure "tabs" in manifest.json permissions |
-| "content script not loaded" after reloading the extension | Open tabs keep the old, disconnected script | Refresh the site's tab |
+| "Receiving end does not exist" after reloading the extension | Open tabs keep the old, disconnected script | Use askContentScript() in background.js, which injects the script and retries |
 | "Message channel closed before response" | sendResponse not guaranteed to be called | handleMessage returns value, listener does .then(sendResponse) |
 | Top Items chart plots $0 for some trips | unitPrice not parsed; lineTotal exists | Adapter back-calculates: unitPrice = lineTotal / qty |
 | Duplicate records on re-fetch | No stable ID, so the key falls back to date + total | Set `metadata.orderId` or similar in the adapter |
