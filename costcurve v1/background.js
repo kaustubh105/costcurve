@@ -240,31 +240,24 @@ async function fetchCvsReceipts() {
     throw new Error("Please open cvs.com in a tab (while logged in) and try again.");
   }
 
-  // Inject the content script if it isn't already running in this tab
-  try {
-    await chrome.scripting.executeScript({
-      target: { tabId: tabs[0].id },
-      files: ["adapters/cvs.content.js"],
-      world: "MAIN",
-    });
-    // Give it a moment to register its message listener
-    await new Promise(r => setTimeout(r, 500));
-  } catch (_) {
-    // Already injected or injection failed — proceed and let sendMessage surface the real error
-  }
+  // CVS's order code only loads on its order pages, so prefer a tab showing one
+  const tab    = tabs.find((t) => t.url && t.url.includes("/account/order")) || tabs[0];
+  const target = { tabId: tab.id };
 
-  let response;
-  try {
-    response = await chrome.tabs.sendMessage(tabs[0].id, {
-      type: "FETCH_CVS_ORDERS",
-      data: { monthsBack: 18 },
-    });
-  } catch (err) {
-    if (err.message && err.message.includes("Receiving end does not exist")) {
-      throw new Error("CVS content script not loaded. Please refresh cvs.com and try again.");
-    }
-    throw err;
-  }
+  // The CVS script needs the page's MAIN world, where chrome.runtime messaging
+  // is unavailable, so call it through executeScript and use the returned value.
+  await chrome.scripting.executeScript({
+    target,
+    world: "MAIN",
+    files: ["adapters/cvs.content.js"],
+  });
+  const [injection] = await chrome.scripting.executeScript({
+    target,
+    world: "MAIN",
+    func: (monthsBack) => window.__costcurve_cvs_fetch(monthsBack),
+    args: [18],
+  });
+  const response = injection && injection.result;
 
   if (!response || !response.ok) {
     throw new Error((response && response.error) || "Failed to fetch orders from CVS.");

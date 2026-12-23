@@ -183,6 +183,12 @@ class BaseAdapter {
 - Dedup key: `record._id` ("cpau-elec-2024-03", "cpau-gas-2024-03")
 - API returns ~12 months; older records accumulate permanently in storage
 
+### CVS
+- `cvs.content.js` runs in the page's MAIN world to reach CVS's webpack modules. `chrome.runtime` messaging does not exist there, so it has no manifest entry and no message listener.
+- `fetchCvsReceipts()` injects it with `chrome.scripting.executeScript`, calls `window.__costcurve_cvs_fetch(monthsBack)` and uses the returned `{ ok, data | error }`.
+- The orders module is found by method names, not id. It is not present on the homepage; use `/account/order/order-history`.
+- Dedup key: `metadata.orderId`
+
 ---
 
 ## Common Bugs and Fixes

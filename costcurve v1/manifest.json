@@ -116,16 +116,6 @@
         "adapters/nationalgrid.content.js"
       ],
       "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "https://www.cvs.com/*"
-      ],
-      "js": [
-        "adapters/cvs.content.js"
-      ],
-      "run_at": "document_idle",
-      "world": "MAIN"
     }
   ],
   "icons": {

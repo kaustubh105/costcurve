@@ -1,61 +1,66 @@
 /**
- * cvs.content.js — CostCurve CVS content script
+ * cvs.content.js - CostCurve CVS page script
  *
- * Uses CVS's internal webpack module 8684 (class V) which already handles
- * auth headers (x-api-key, x-new-encrypt: "Y") through the page's axios
- * interceptor — no manual header management needed.
+ * Runs in the page's MAIN world, because it calls CVS's own webpack modules
+ * (which already handle auth headers). chrome.runtime messaging does not exist
+ * in that world, so this file must not use chrome.* APIs. Instead,
+ * background.js injects it on refresh with chrome.scripting.executeScript and
+ * calls window.__costcurve_cvs_fetch(), whose result is returned directly.
  *
  * Flow:
- *  1. V.getProfileInfo()          → ecCardNo (shortCardNumber) + memberId array
- *  2. V.getOrderHistoryList(body) → paginated order summaries
- *  3. V.getOrderDetails(...)      → full item breakdown per order
+ *  1. api.getProfileInfo()          -> ecCardNo (shortCardNumber) + memberId array
+ *  2. api.getOrderHistoryList(body) -> paginated order summaries
+ *  3. api.getOrderDetails(...)      -> full item breakdown per order
  */
 
 (function () {
   "use strict";
 
-  if (window.__costcurve_cvs_loaded) return;
-  window.__costcurve_cvs_loaded = true;
+  // -- Webpack module access ------------------------------------------------
 
-  console.log("[CostCurve] CVS content script loaded");
+  var API_METHODS = ["getProfileInfo", "getOrderHistoryList", "getOrderDetails"];
 
-  // ── Webpack module access ────────────────────────────────────────────────
-
-  function getOrdersApi() {
-    var chunkKey = Object.keys(window).find(function(k) { return k.startsWith("webpackChunk"); });
-    if (!chunkKey) { console.log("[CostCurve] CVS: no webpackChunk key found"); return null; }
-    try {
-      var req = window[chunkKey].push([[Symbol()], {}, function(r) { return r; }]);
-      if (!req) { console.log("[CostCurve] CVS: push returned nothing"); return null; }
-      var mod = req(8684);
-      if (!mod) { console.log("[CostCurve] CVS: module 8684 not found"); return null; }
-      if (!mod.V) { console.log("[CostCurve] CVS: module 8684 has no V export, keys:", Object.keys(mod)); return null; }
-      return mod.V;
-    } catch (e) {
-      console.log("[CostCurve] CVS: getOrdersApi error:", e.message);
-      return null;
-    }
+  function findApiExport(mod) {
+    if (!mod) return null;
+    return Object.keys(mod).map(function(k) { return mod[k]; }).find(function(exp) {
+      return exp && API_METHODS.every(function(name) { return typeof exp[name] === "function"; });
+    }) || null;
   }
 
-  async function waitForOrdersApi(timeoutMs) {
-    var deadline = Date.now() + (timeoutMs || 15000);
-    while (Date.now() < deadline) {
-      var api = getOrdersApi();
-      if (api && typeof api.getProfileInfo === "function") return api;
-      await new Promise(function(r) { setTimeout(r, 400); });
+  // Module ids and export names change when CVS deploys, so find the orders
+  // module by the method names in its source instead of by a fixed id.
+  function getOrdersApi() {
+    var chunkKeys = Object.keys(window).filter(function(k) { return k.startsWith("webpackChunk"); });
+    for (var i = 0; i < chunkKeys.length; i++) {
+      var req = window[chunkKeys[i]].push([[Symbol()], {}, function(r) { return r; }]);
+      if (!req || !req.m) continue;
+      var ids = Object.keys(req.m).filter(function(id) {
+        var src = String(req.m[id]);
+        return API_METHODS.every(function(name) { return src.includes(name); });
+      });
+      for (var j = 0; j < ids.length; j++) {
+        try {
+          var api = findApiExport(req(ids[j]));
+          if (api) return api;
+        } catch (e) {
+          console.log("[CostCurve] CVS: could not load module " + ids[j] + ":", e.message);
+        }
+      }
     }
-    console.log("[CostCurve] CVS: timed out waiting for webpack module 8684");
     return null;
   }
 
-  // ── Auth check ───────────────────────────────────────────────────────────
-
-  function isLoggedIn() {
-    return document.cookie.includes("acct_login=on") ||
-           document.cookie.includes("AUTH_LOGIN=");
+  async function waitForOrdersApi(timeoutMs) {
+    var deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      var api = getOrdersApi();
+      if (api) return api;
+      await delay(1000);
+    }
+    return null;
   }
 
-  // ── Helpers ──────────────────────────────────────────────────────────────
+  // -- Helpers --------------------------------------------------------------
 
   function delay(ms) { return new Promise(function(r) { setTimeout(r, ms); }); }
 
@@ -65,7 +70,7 @@
     return parseFloat(String(val).replace(/[^0-9.\-]/g, "")) || 0;
   }
 
-  // ── Profile / auth data ──────────────────────────────────────────────────
+  // -- Profile / auth data --------------------------------------------------
 
   async function getAuthData(api) {
     var result = await api.getProfileInfo();
@@ -91,7 +96,7 @@
     return { ecCardNo: ecCardNo, memberId: memberId };
   }
 
-  // ── Fetch all order summaries (paginated) ────────────────────────────────
+  // -- Fetch all order summaries (paginated) --------------------------------
 
   async function fetchAllOrderSummaries(api, ecCardNo, memberId, numberOfMonths) {
     var allOrders = [];
@@ -115,13 +120,13 @@
       var d = result && result.data;
 
       if (!d || d.statusCode !== "0000") {
-        if (d && d.statusCode === "5204") break; // no content — done
+        if (d && d.statusCode === "5204") break; // no content - done
         throw new Error("getOrderHistoryList failed: " + (d && d.statusCode));
       }
 
       var orders = d.orders || [];
       allOrders = allOrders.concat(orders);
-      console.log("[CostCurve] CVS: page " + pageNumber + " — " + orders.length + " orders");
+      console.log("[CostCurve] CVS: page " + pageNumber + " - " + orders.length + " orders");
 
       isLastPage = !d.page || d.page.isLastPage === true;
       pageNumber++;
@@ -131,7 +136,7 @@
     return allOrders;
   }
 
-  // ── Fetch full detail for one order ─────────────────────────────────────
+  // -- Fetch full detail for one order -------------------------------------
 
   async function fetchOrderDetail(api, orderNumber, memberId, ecCardNo, type) {
     var orderType = (type && type[0]) || "STORE";
@@ -143,7 +148,7 @@
     return d.order;
   }
 
-  // ── Normalise items from order detail ────────────────────────────────────
+  // -- Normalise items from order detail ------------------------------------
 
   function extractItems(order) {
     var items = [];
@@ -156,7 +161,7 @@
         var savings   = parseNum(item.savings);
         var unitPrice = qty > 0 ? lineTotal / qty : lineTotal;
 
-        // Append pack size to name when available (e.g. "14.00 CT" → "(14 CT)")
+        // Append pack size to name when available (e.g. "14.00 CT" -> "(14 CT)")
         var packDesc = "";
         if (item.itemSize && item.itemSizeUOM) {
           packDesc = " (" + parseFloat(item.itemSize) + " " + item.itemSizeUOM + ")";
@@ -179,11 +184,11 @@
     return items;
   }
 
-  // ── Main fetch ───────────────────────────────────────────────────────────
+  // -- Main fetch -----------------------------------------------------------
 
   async function fetchCvsOrders(monthsBack) {
-    var api = await waitForOrdersApi(20000);
-    if (!api) throw new Error("CVS webpack module not available — make sure you are on a cvs.com page that has loaded.");
+    var api = await waitForOrdersApi(10000);
+    if (!api) throw new Error("CVS order code not found on this page. Sign in, open https://www.cvs.com/account/order/order-history and try again.");
 
     var auth = await getAuthData(api);
     var ecCardNo = auth.ecCardNo;
@@ -191,7 +196,7 @@
 
     if (!ecCardNo) throw new Error("Could not retrieve CVS ExtraCare card number. Please sign in at cvs.com.");
 
-    console.log("[CostCurve] CVS: ecCardNo=" + ecCardNo + ", months=" + monthsBack);
+    console.log("[CostCurve] CVS: fetching " + monthsBack + " months of orders");
 
     var summaries = await fetchAllOrderSummaries(api, ecCardNo, memberId, monthsBack);
     console.log("[CostCurve] CVS: " + summaries.length + " order summaries");
@@ -238,59 +243,15 @@
     return records;
   }
 
-  // ── Auth token heartbeat ─────────────────────────────────────────────────
+  // -- Entry point for background.js ----------------------------------------
+  // Resolves to { ok, data | error } so page errors reach the background.
 
-  function sendAuthStatus() {
-    try {
-      if (!chrome.runtime || !chrome.runtime.id) {
-        clearInterval(window.__costcurve_cvs_interval);
-        return;
-      }
-    } catch (e) { clearInterval(window.__costcurve_cvs_interval); return; }
-
-    if (!isLoggedIn()) return;
-    try {
-      chrome.runtime.sendMessage(
-        { type: "AUTH_TOKENS", data: { storeId: "cvs", tokens: { loggedIn: true } } },
-        function(res) { if (chrome.runtime.lastError) return; }
-      );
-    } catch (e) { clearInterval(window.__costcurve_cvs_interval); }
-  }
-
-  // ── Message listener ─────────────────────────────────────────────────────
-
-  chrome.runtime.onMessage.addListener(function(message, _sender, sendResponse) {
-    if (message.type === "REQUEST_AUTH_TOKENS") {
-      sendResponse({ ok: true, data: { loggedIn: isLoggedIn() } });
-      return true;
-    }
-
-    if (message.type === "FETCH_CVS_ORDERS") {
-      var monthsBack = (message.data && message.data.monthsBack) || 12;
-
-      fetchCvsOrders(monthsBack)
-        .then(function(records) { sendResponse({ ok: true, data: records }); })
-        .catch(function(err) {
-          console.error("[CostCurve] CVS fetch error:", err);
-          sendResponse({ ok: false, error: err.message });
-        });
-
-      return true; // keep message channel open
-    }
-  });
-
-  // ── Boot ─────────────────────────────────────────────────────────────────
-
-  function boot() {
-    sendAuthStatus();
-    window.__costcurve_cvs_interval = setInterval(sendAuthStatus, 30000);
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot);
-  } else {
-    boot();
-  }
-
-  window.addEventListener("popstate", function() { setTimeout(sendAuthStatus, 1000); });
+  window.__costcurve_cvs_fetch = function(monthsBack) {
+    return fetchCvsOrders(monthsBack)
+      .then(function(records) { return { ok: true, data: records }; })
+      .catch(function(err) {
+        console.warn("[CostCurve] CVS fetch error:", err);
+        return { ok: false, error: (err && err.message) || String(err) };
+      });
+  };
 })();
