@@ -139,7 +139,7 @@ Drag handle in bottom-right corner. Every chart's `resize()` is called during dr
 The contract, including every constructor option and the chart definitions, is documented in `adapters/adapter.interface.js`.
 
 ### Adding a new store
-1. `adapters/<name>.adapter.js` — extend `BaseAdapter` and implement `normalizeRecord`. For a plain billing history page, extend `BillAdapter` instead; it only needs URLs.
+1. `adapters/<name>.adapter.js` — extend `BaseAdapter` and implement `normalizeRecord`. For a plain billing history page, extend `BillAdapter` instead; it only needs URLs. Utilities with usage data can use the charts in `utility.charts.js`.
 2. `adapters/<name>.content.js` — answer `COSTCURVE_FETCH`. For `BillAdapter`, just call `costcurveReadBills({ selectors })`.
 3. `adapters/registry.js` — add it to ADAPTERS
 4. `manifest.json` — add its `hostPatterns` to `host_permissions`
@@ -185,6 +185,15 @@ An adapter's `charts` list decides what the popup shows: `spending`, `topItems` 
 - Records pre-normalised in content script; adapter is pass-through
 - Dedup key: `record._id` ("cpau-elec-2024-03", "cpau-gas-2024-03")
 - API returns ~12 months; older records accumulate permanently in storage
+
+### Silicon Valley Power (City of Santa Clara)
+- Bills are on `mua.santaclaraca.gov` ("My Utilities Account"), not siliconvalleypower.com
+- Auth: login cookies. Signed out, data URLs answer with the login page (HTML), not an error code
+- Data: `GET /CC/connect/users/bill/data/GetBillingHistory.xml&year=YYYY...` and `GetElectricReadingHistory.xml&year=YYYY...`; the `&` straight after `.xml` is correct
+- XML rows have unnamed cells. Bills: date, brought forward, amount, total, description. Readings: meter, date, current, previous, days, type, usage, unit, time of use
+- Use the bill amount, not the total: the total includes any unpaid earlier balance
+- Readings are matched to the first bill on or after them
+- Dedup key: `record._id` ("svp-2024-03-16", the bill date)
 
 ### PG&E, Con Edison, National Grid
 - Experimental: selectors have not been checked against real accounts. They read the open billing history page when the user refreshes.

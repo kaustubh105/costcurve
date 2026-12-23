@@ -11,6 +11,7 @@ import { CvsAdapter }          from "./cvs.adapter.js";
 import { TargetAdapter }       from "./target.adapter.js";
 import { PgeAdapter }          from "./pge.adapter.js";
 import { CpauAdapter }         from "./cpau.adapter.js";
+import { SvpAdapter }          from "./svp.adapter.js";
 import { ConedAdapter }        from "./coned.adapter.js";
 import { NationalGridAdapter } from "./nationalgrid.adapter.js";
 
@@ -22,6 +23,7 @@ export const ADAPTERS = [
   new TargetAdapter(),
   new PgeAdapter(),
   new CpauAdapter(),
+  new SvpAdapter(),
   new ConedAdapter(),
   new NationalGridAdapter(),
 ];

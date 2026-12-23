@@ -6,27 +6,12 @@
  */
 
 import { BaseAdapter } from "./adapter.interface.js";
+import { billChart, usageChart } from "./utility.charts.js";
 
 const ELECTRICITY = { name: "Electricity", slot: 0, match: (r) => r.metadata.utilityType === "electricity" };
 const GAS         = { name: "Gas",         slot: 1, match: (r) => r.metadata.utilityType === "gas" };
 
 const month = (r) => r.metadata.period; // YYYY-MM
-
-// Usage and unit rate for one utility, as a switch on a single chart
-const usageChart = (utility, usageKey, unit) => ({
-  type: "series",
-  title: utility.name,
-  series: [utility],
-  xLabel: month,
-  metrics: [
-    { label: "Usage (" + unit + ")", value: (r) => r.metadata[usageKey], format: (v) => v + " " + unit },
-    {
-      label: "Rate ($/" + unit + ")",
-      value: (r) => (r.total > 0 && r.metadata[usageKey] > 0 ? r.total / r.metadata[usageKey] : null),
-      format: (v) => "$" + v.toFixed(3),
-    },
-  ],
-});
 
 export class CpauAdapter extends BaseAdapter {
   constructor() {
@@ -45,15 +30,9 @@ export class CpauAdapter extends BaseAdapter {
       fetchOptions: { yearsBack: 3 },
       defaultWindow: "1Y",
       charts: [
-        {
-          type: "series",
-          title: "Monthly Bill",
-          series: [ELECTRICITY, GAS],
-          xLabel: month,
-          metrics: [{ label: "Cost ($)", value: (r) => r.total, format: (v) => "$" + v.toFixed(2), showTotal: true }],
-        },
-        usageChart(ELECTRICITY, "usageKwh", "kWh"),
-        usageChart(GAS, "usageTherms", "therms"),
+        billChart([ELECTRICITY, GAS], month),
+        usageChart(ELECTRICITY, "usageKwh", "kWh", month),
+        usageChart(GAS, "usageTherms", "therms", month),
       ],
     });
   }

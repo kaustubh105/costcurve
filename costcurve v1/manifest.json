@@ -29,7 +29,9 @@
     "https://nationalgridus.com/*",
     "https://www.nationalgrid.com/*",
     "https://www.cvs.com/*",
-    "https://www.target.com/*"
+    "https://www.target.com/*",
+    "https://mua.santaclaraca.gov/*",
+    "https://www.siliconvalleypower.com/*"
   ],
   "background": {
     "service_worker": "background.js",

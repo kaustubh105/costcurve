@@ -7,7 +7,7 @@ CostCurve is a Chrome Extension (Manifest V3) that collects your purchase and ut
 - **Spending Trend** — total spend over time, filterable by 1D / 1W / 1M / 3M / 1Y / YTD / 5Y / All
 - **Top Items** — unit price history per item, sorted by purchase frequency (staples first). By-weight items (produce, hot bar) plot $/lb; everything else plots price per item. Hover for qty and line total.
 
-City of Palo Alto Utilities gets a monthly bill chart, plus usage and unit rate for electricity and gas.
+City of Palo Alto Utilities gets a monthly bill chart, plus usage and unit rate for electricity and gas. Silicon Valley Power gets the same for electricity.
 
 The popup is resizable — drag the handle in the bottom-right corner (380px–900px, saved across sessions).
 
@@ -21,6 +21,7 @@ The popup is resizable — drag the handle in the bottom-right corner (380px–9
 | Amazon (amazon.com) | Order history scraped from order pages (up to 3 years, lazy-loaded) |
 | Whole Foods (via Amazon) | Orders tagged "Purchased at Whole Foods Market", fetched alongside Amazon |
 | City of Palo Alto Utilities | Monthly electricity (kWh) + gas (therms) usage and cost |
+| Silicon Valley Power (mua.santaclaraca.gov) | Monthly electricity bills and usage (kWh) |
 | CVS (cvs.com) | Order history (18 months), refreshed from the order history page |
 | Target (target.com) | Online orders. In-store purchases are not supported yet |
 | PG&E, Con Edison, National Grid | Experimental: reads the billing history page you have open |
@@ -125,6 +126,9 @@ costcurve v1/
     ├── costco.adapter.js / .content.js Costco GraphQL receipt history
     ├── amazon.adapter.js / .content.js Amazon + Whole Foods order scraper
     ├── cpau.adapter.js / .content.js   CPAU electricity + gas (LoadUsageAjax)
+    ├── svp.adapter.js / .content.js    Silicon Valley Power bills + usage
+    ├── utility.charts.js               Bill and usage charts shared by utilities
+    ├── target.adapter.js / .content.js Target online orders
     ├── wholefoods.adapter.js           Uses Amazon order history
     ├── pge.adapter.js / .content.js    Billing page (experimental)
     ├── coned.adapter.js / .content.js  Billing page (experimental)
