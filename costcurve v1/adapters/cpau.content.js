@@ -109,6 +109,21 @@
     return isNaN(d.getTime()) ? null : d;
   }
 
+  // A month has one row per price tier it reached, which add up to the month.
+  // Some responses also have a "TierMUsage" row, which is the month's total.
+  function totalByDate(rows) {
+    var totals = {};
+    var isFinal = {};
+    rows.forEach(function(m) {
+      var key = String(m.UsageDate || m.Date || m.date || "");
+      var val = parseFloat(m.UsageValue != null ? m.UsageValue : (m.Usage != null ? m.Usage : m.Amount)) || 0;
+      if (!key || isFinal[key]) return;
+      isFinal[key] = m.UsageType === "TierMUsage";
+      totals[key]  = isFinal[key] ? val : Math.round(((totals[key] || 0) + val) * 1000) / 1000;
+    });
+    return totals;
+  }
+
   async function fetchElectricity(csrfToken, meterNumber) {
     var common = {
       UsageOrGeneration: "1",
@@ -130,19 +145,14 @@
     var usageMonthly = extractMonthly(unwrapD(results[0]));
     var costMonthly  = extractMonthly(unwrapD(results[1]));
 
-    var costByDate = {};
-    costMonthly.forEach(function(m) {
-      var key = m.UsageDate || m.Date || m.date;
-      var val = parseFloat(m.UsageValue != null ? m.UsageValue : (m.Amount != null ? m.Amount : 0));
-      if (key) costByDate[String(key)] = val;
-    });
+    var usageByDate = totalByDate(usageMonthly);
+    var costByDate  = totalByDate(costMonthly);
 
-    return usageMonthly.map(function(m) {
-      var dateStr = m.UsageDate || m.Date || m.date;
-      var date    = parseCpauDate(dateStr);
+    return Object.keys(usageByDate).map(function(dateStr) {
+      var date = parseCpauDate(dateStr);
       if (!date) return null;
-      var kwh  = parseFloat(m.UsageValue != null ? m.UsageValue : (m.Usage != null ? m.Usage : 0));
-      var cost = costByDate[String(dateStr)] || 0;
+      var kwh  = usageByDate[dateStr];
+      var cost = costByDate[dateStr] || 0;
       var yymm = date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0");
       return {
         date:  date.toISOString(),
@@ -172,19 +182,14 @@
     var usageMonthly = extractMonthly(unwrapD(results[0]));
     var costMonthly  = extractMonthly(unwrapD(results[1]));
 
-    var costByDate = {};
-    costMonthly.forEach(function(m) {
-      var key = m.UsageDate || m.Date || m.date;
-      var val = parseFloat(m.UsageValue != null ? m.UsageValue : (m.Amount != null ? m.Amount : 0));
-      if (key) costByDate[String(key)] = val;
-    });
+    var usageByDate = totalByDate(usageMonthly);
+    var costByDate  = totalByDate(costMonthly);
 
-    return usageMonthly.map(function(m) {
-      var dateStr = m.UsageDate || m.Date || m.date;
-      var date    = parseCpauDate(dateStr);
+    return Object.keys(usageByDate).map(function(dateStr) {
+      var date = parseCpauDate(dateStr);
       if (!date) return null;
-      var therms = parseFloat(m.UsageValue != null ? m.UsageValue : (m.Usage != null ? m.Usage : 0));
-      var cost   = costByDate[String(dateStr)] || 0;
+      var therms = usageByDate[dateStr];
+      var cost   = costByDate[dateStr] || 0;
       var yymm   = date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0");
       return {
         date:  date.toISOString(),

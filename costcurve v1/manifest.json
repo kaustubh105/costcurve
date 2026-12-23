@@ -28,7 +28,8 @@
     "https://www.nationalgridus.com/*",
     "https://nationalgridus.com/*",
     "https://www.nationalgrid.com/*",
-    "https://www.cvs.com/*"
+    "https://www.cvs.com/*",
+    "https://www.target.com/*"
   ],
   "background": {
     "service_worker": "background.js",

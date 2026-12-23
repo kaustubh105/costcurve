@@ -22,6 +22,7 @@ The popup is resizable — drag the handle in the bottom-right corner (380px–9
 | Whole Foods (via Amazon) | Orders tagged "Purchased at Whole Foods Market", fetched alongside Amazon |
 | City of Palo Alto Utilities | Monthly electricity (kWh) + gas (therms) usage and cost |
 | CVS (cvs.com) | Order history (18 months), refreshed from the order history page |
+| Target (target.com) | Online orders. In-store purchases are not supported yet |
 | PG&E, Con Edison, National Grid | Experimental: reads the billing history page you have open |
 
 ---

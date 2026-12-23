@@ -14,8 +14,10 @@ require("./lib").run("sites", async ({ ctx, sw, popup, refresh, chartState, shot
     if (!u.includes("Ajax")) return r.fulfill({ contentType: "text/html", headers: { "set-cookie": "sess=SECRETCOOKIE; path=/" }, body: '<input id="hdnCSRFToken" value="SECRETCSRF">' });
     if (!(u.includes("Gas") ? gasOk : elecOk)) return r.fulfill({ status: 500, body: "" });
     const type = JSON.parse(r.request().postData()).Type, now = new Date();
+    // Rows per price tier; electricity cost adds a monthly total row
+    const rows = type === "C" ? [[90.4, "Tier1Usage"], [9.6, "Tier2Usage"]] : type === "D" && !u.includes("Gas") ? [[4, "Tier1Usage"], [kwhCost, "TierMUsage"]] : [[type === "D" ? kwhCost : 100]];
     const day = `${now.getMonth() + 1}/1/${String(now.getFullYear()).slice(2)}`;
-    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ d: JSON.stringify({ objUsageGenerationResultSetTwo: [{ UsageDate: day, UsageValue: type === "D" ? kwhCost : 100 }] }) }) });
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ d: JSON.stringify({ objUsageGenerationResultSetTwo: rows.map(([UsageValue, UsageType]) => ({ UsageDate: day, UsageValue, UsageType })) }) }) });
   });
   const stored = () => sw.evaluate(async () => JSON.stringify(await chrome.storage.local.get(null)));
 
@@ -41,6 +43,7 @@ require("./lib").run("sites", async ({ ctx, sw, popup, refresh, chartState, shot
   check("cpau later refresh: bill updated, gas added", s.text === "1 new, 1 updated.", s);
   let shown = await chartState(u);
   check("cpau gets its own charts", Object.keys(shown).join() === "Monthly Bill,Electricity,Gas" && shown["Monthly Bill"].series.Gas[0] === 45 && shown.Electricity.series.Electricity[0] === 100 && shown["Monthly Bill"].subtitle === "Total: $90.00", shown);
+  check("cpau price tiers are added together", shown.Gas.series.Gas[0] === 100, shown.Gas);
   await u.selectOption('[data-chart="Electricity"] select', { index: 1 });
   shown = await chartState(u);
   check("cpau usage chart switches to rate", shown.Electricity.series.Electricity[0] === 0.45, shown.Electricity);

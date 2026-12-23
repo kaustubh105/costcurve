@@ -180,6 +180,7 @@ An adapter's `charts` list decides what the popup shows: `spending`, `topItems` 
 - Gas: `POST /Portal/dashboard.aspx/LoadGasUsageAjax` Type "C" (therms) + Type "D" (dollars)
 - Response envelope: `{ d: "<JSON string>" }` -- unwrap: `JSON.parse(raw.d)`
 - Data array: `parsed.objUsageGenerationResultSetTwo`
+- A month has one row per price tier reached; `totalByDate()` adds them. A "TierMUsage" row is already the total
 - Date format: MM/DD/YY -- handled by parseCpauDate()
 - Records pre-normalised in content script; adapter is pass-through
 - Dedup key: `record._id` ("cpau-elec-2024-03", "cpau-gas-2024-03")
@@ -187,6 +188,12 @@ An adapter's `charts` list decides what the popup shows: `spending`, `topItems` 
 
 ### PG&E, Con Edison, National Grid
 - Experimental: selectors have not been checked against real accounts. They read the open billing history page when the user refreshes.
+
+### Target
+- API: `GET https://api.target.com/post_orders/v1/orders/history` (list) and `/post_orders/v1/<order_number>` (items and prices)
+- Auth: login cookies + `x-api-key`, a public key found in the page's inline config
+- Online orders only. In-store purchases use a different endpoint, `guest_order_aggregations/v1/order_history` with `order_purchase_type=STORE`
+- Dedup key: `metadata.orderId`
 
 ### CVS
 - `cvs.content.js` runs in the page's MAIN world to reach CVS's webpack modules. `chrome.runtime` messaging does not exist there, so it has no message listener.

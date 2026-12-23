@@ -8,6 +8,7 @@ import { CostcoAdapter }       from "./costco.adapter.js";
 import { WholeFoodsAdapter }   from "./wholefoods.adapter.js";
 import { AmazonAdapter }       from "./amazon.adapter.js";
 import { CvsAdapter }          from "./cvs.adapter.js";
+import { TargetAdapter }       from "./target.adapter.js";
 import { PgeAdapter }          from "./pge.adapter.js";
 import { CpauAdapter }         from "./cpau.adapter.js";
 import { ConedAdapter }        from "./coned.adapter.js";
@@ -18,6 +19,7 @@ export const ADAPTERS = [
   new WholeFoodsAdapter(),
   new AmazonAdapter(),
   new CvsAdapter(),
+  new TargetAdapter(),
   new PgeAdapter(),
   new CpauAdapter(),
   new ConedAdapter(),
