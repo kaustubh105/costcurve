@@ -1,6 +1,6 @@
 # Chrome Web Store submission
 
-Upload `dist/costcurve-1.0.0.zip` (built with `npm run package`), then copy these into the dashboard.
+Upload `dist/costcurve-1.0.1.zip` (built with `npm run package`), then copy these into the dashboard.
 
 ## Store listing
 
@@ -16,20 +16,15 @@ Upload `dist/costcurve-1.0.0.zip` (built with `npm run package`), then copy thes
 > - The price history of the items you buy most often, so you can spot increases
 > - For utilities, your monthly bills, how much you used and what you paid per unit
 >
-> Supported sites (US):
->
-> - Costco
-> - Amazon, including Whole Foods Market purchases
-> - Target online orders
-> - CVS
-> - City of Palo Alto Utilities
-> - Silicon Valley Power
+> CostCurve works with a small number of US shopping and utility websites. Open it on any page to see which ones are supported.
 >
 > Your data stays in your browser. CostCurve has no server, no account, no ads and no tracking. You can export your data as a file or clear it at any time.
 >
 > How far back the charts go depends on what each site provides. If a site changes its pages, CostCurve may stop reading it until an update.
 >
-> CostCurve is an independent project. It is not affiliated with or endorsed by any of the companies named here.
+> CostCurve is an independent project. It is not affiliated with or endorsed by any of the companies whose sites it supports.
+
+Do not list the supported sites in the description or the manifest summary: version 1.0.0 was rejected for "keyword spam" because of that list.
 
 **Category:** Shopping. **Language:** English (United States).
 

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "CostCurve",
-  "version": "1.0.0",
-  "description": "See how your spending, item prices and utility bills change over time. Works with Costco, Amazon, Target, CVS and more.",
+  "version": "1.0.1",
+  "description": "See how your spending, item prices and utility bills change over time, using your own order and billing history.",
   "permissions": [
     "storage",
     "scripting"
