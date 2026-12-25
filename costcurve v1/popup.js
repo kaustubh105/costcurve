@@ -49,7 +49,7 @@ async function init() {
   filterBar.classList.remove("hidden");
   chartsSection.classList.remove("hidden");
 
-  charts = adapter.charts.map((definition) => createChart(definition, chartsSection));
+  charts = adapter.charts.map((definition) => createChart(definition, chartsSection, adapter.currencySymbol));
   selectWindow(adapter.defaultWindow);
 
   await renderCharts();

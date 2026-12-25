@@ -1,7 +1,7 @@
 /**
  * charts.js - draws the chart types an adapter can ask for
  *
- * createChart(definition, container) adds a chart block to the container and
+ * createChart(definition, container, symbol) adds a chart block to the container and
  * returns { update(records), resize() }. Definitions are documented in
  * adapters/adapter.interface.js. To add a chart type, add it to RENDERERS.
  */
@@ -24,8 +24,11 @@ const ITEM_COLORS = [
   "#ffde6c", "#6c9fff", "#ff6c6c", "#6cffa8", "#de6cff",
 ];
 
-const dollars = (v) => "$" + v.toFixed(2);
-const dollarTick = (v) => "$" + Number(v.toFixed(2)); // drops float noise like 7.500000000000002
+// Formats amounts with the store's currency symbol
+const money = (symbol) => ({
+  full: (v) => symbol + v.toFixed(2),
+  tick: (v) => symbol + Number(v.toFixed(2)), // drops float noise like 7.500000000000002
+});
 const day     = (record) => record.date.slice(0, 10); // YYYY-MM-DD
 
 // ---------- Shared pieces ----------
@@ -66,10 +69,10 @@ function lineOptions({ formatTick, formatPoint, legend, beginAtZero }) {
 }
 
 // ---------- Chart types ----------
-// Each takes (definition, block, redraw) and returns a function that turns
+// Each takes (definition, block, redraw, currency) and returns a function that turns
 // records into { labels, datasets, options, subtitle }, or null when empty.
 
-function spending() {
+function spending(_definition, _block, _redraw, currency) {
   return (records) => {
     const byDay = {};
     for (const r of records) byDay[day(r)] = (byDay[day(r)] || 0) + r.total;
@@ -78,9 +81,9 @@ function spending() {
     const values = labels.map((d) => byDay[d]);
     return {
       labels,
-      subtitle: "Total: " + dollars(values.reduce((s, v) => s + v, 0)),
+      subtitle: "Total: " + currency.full(values.reduce((s, v) => s + v, 0)),
       datasets: [{
-        label: "Spend ($)",
+        label: "Spend",
         data: values,
         fill: true,
         cubicInterpolationMode: "monotone", // never curves past the real values
@@ -91,8 +94,8 @@ function spending() {
         borderWidth: 2,
       }],
       options: lineOptions({
-        formatTick: dollarTick,
-        formatPoint: (ctx) => " " + dollars(ctx.parsed.y),
+        formatTick: currency.tick,
+        formatPoint: (ctx) => " " + currency.full(ctx.parsed.y),
         legend: false,
         beginAtZero: true,
       }),
@@ -100,7 +103,7 @@ function spending() {
   };
 }
 
-function topItems(_definition, block, redraw) {
+function topItems(_definition, block, redraw, currency) {
   let count = 10;
   addSelect(block.header, "Show top", [5, 10, 15, 20].map((n) => [String(n), String(n)]), "10", (value) => {
     count = parseInt(value, 10);
@@ -110,11 +113,11 @@ function topItems(_definition, block, redraw) {
   function describe(ctx) {
     if (ctx.parsed.y == null) return null;
     const point = ctx.dataset.points[ctx.dataIndex];
-    const price = ` ${ctx.dataset.label}: ${dollars(ctx.parsed.y)}`;
+    const price = ` ${ctx.dataset.label}: ${currency.full(ctx.parsed.y)}`;
     if (point.unit === "lb") {
-      return `${price}/lb (${point.qty.toFixed(2)} lb = ${dollars(point.lineTotal)})`;
+      return `${price}/lb (${point.qty.toFixed(2)} lb = ${currency.full(point.lineTotal)})`;
     }
-    return point.qty > 1 ? `${price} x ${point.qty} = ${dollars(point.lineTotal)}` : price;
+    return point.qty > 1 ? `${price} x ${point.qty} = ${currency.full(point.lineTotal)}` : price;
   }
 
   return (records) => {
@@ -139,7 +142,7 @@ function topItems(_definition, block, redraw) {
           borderWidth: 1.8,
         };
       }),
-      options: lineOptions({ formatTick: dollarTick, formatPoint: describe, legend: true, beginAtZero: false }),
+      options: lineOptions({ formatTick: currency.tick, formatPoint: describe, legend: true, beginAtZero: false }),
     };
   };
 }
@@ -192,7 +195,7 @@ const RENDERERS = { spending, topItems, series };
 
 // ---------- Chart block ----------
 
-export function createChart(definition, container) {
+export function createChart(definition, container, symbol) {
   const root     = element("div", "chart-block");
   const header   = element("div", "chart-header");
   const subtitle = element("span", "chart-subtitle");
@@ -222,7 +225,7 @@ export function createChart(definition, container) {
     });
   }
 
-  const build = RENDERERS[definition.type](definition, { header }, draw);
+  const build = RENDERERS[definition.type](definition, { header }, draw, money(symbol));
 
   return {
     update(newRecords) { records = newRecords; draw(); },

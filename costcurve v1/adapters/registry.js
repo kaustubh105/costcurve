@@ -9,6 +9,7 @@ import { WholeFoodsAdapter }   from "./wholefoods.adapter.js";
 import { AmazonAdapter }       from "./amazon.adapter.js";
 import { CvsAdapter }          from "./cvs.adapter.js";
 import { TargetAdapter }       from "./target.adapter.js";
+import { ZeptoAdapter }        from "./zepto.adapter.js";
 import { CpauAdapter }         from "./cpau.adapter.js";
 import { SvpAdapter }          from "./svp.adapter.js";
 
@@ -18,6 +19,7 @@ export const ADAPTERS = [
   new AmazonAdapter(),
   new CvsAdapter(),
   new TargetAdapter(),
+  new ZeptoAdapter(),
   new CpauAdapter(),
   new SvpAdapter(),
 ];

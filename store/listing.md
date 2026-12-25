@@ -1,6 +1,6 @@
 # Chrome Web Store submission
 
-Upload `dist/costcurve-1.0.1.zip` (built with `npm run package`), then copy these into the dashboard.
+Upload `dist/costcurve-1.1.0.zip` (built with `npm run package`), then copy these into the dashboard.
 
 ## Store listing
 
@@ -16,7 +16,7 @@ Upload `dist/costcurve-1.0.1.zip` (built with `npm run package`), then copy thes
 > - The price history of the items you buy most often, so you can spot increases
 > - For utilities, your monthly bills, how much you used and what you paid per unit
 >
-> CostCurve works with a small number of US shopping and utility websites. Open it on any page to see which ones are supported.
+> CostCurve works with a small number of shopping and utility websites in the US and India. Open it on any page to see which ones are supported.
 >
 > Your data stays in your browser. CostCurve has no server, no account, no ads and no tracking. You can export your data as a file or clear it at any time.
 >
@@ -64,7 +64,7 @@ Then tick all three certifications: no selling or transferring data, no unrelate
 
 ## Distribution
 
-**Visibility:** Unlisted. **Regions:** United States. **Price:** free.
+**Visibility:** Public. **Regions:** United States and India. **Price:** free.
 
 ## Test instructions for the reviewer
 

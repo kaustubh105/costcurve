@@ -39,7 +39,7 @@ require("./lib").run("amazon", async ({ ctx, sw, popup, refresh, chartState, che
   check("Whole Foods order: weight item and total", w && w.total === 2 && w.items.length === 1 && w.items[0].unit === "lb" && w.items[0].price === 4 && w.items[0].qty === 0.5, w);
   await p.click('[data-window="ALL"]');
   const c = await chartState(p);
-  check("popup combines Amazon and Whole Foods", c["Spending Trend"].series["Spend ($)"].length === 3 && "Apples" in c["Top Items"].series && "Soap" in c["Top Items"].series, c);
+  check("popup combines Amazon and Whole Foods", c["Spending Trend"].series["Spend"].length === 3 && "Apples" in c["Top Items"].series && "Soap" in c["Top Items"].series, c);
   const wfTab = await popup("wholefoods");
   s = await refresh(wfTab);
   check("Whole Foods tab refreshes through Amazon", !s.error && s.text === "0 new, 0 updated.", s);

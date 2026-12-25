@@ -50,16 +50,17 @@ export class BaseAdapter {
    * @param {string[]} [storeIds]      stores shown together and supplied by this adapter
    * @param {object[]} [charts]        see above
    * @param {string}   [defaultWindow] time filter selected first
+   * @param {string}   [currencySymbol] shown on spending and topItems charts
    */
   constructor({
     storeId, storeName, hostPatterns,
     label = storeName, contentScripts = [], fetchPatterns = hostPatterns,
     fetchOptions = {}, fetchVia = storeId, storeIds = [storeId],
-    charts = DEFAULT_CHARTS, defaultWindow = "1M",
+    charts = DEFAULT_CHARTS, defaultWindow = "1M", currencySymbol = "$",
   }) {
     Object.assign(this, {
       storeId, storeName, hostPatterns, label, contentScripts, fetchPatterns,
-      fetchOptions, fetchVia, storeIds, charts, defaultWindow,
+      fetchOptions, fetchVia, storeIds, charts, defaultWindow, currencySymbol,
     });
   }
 

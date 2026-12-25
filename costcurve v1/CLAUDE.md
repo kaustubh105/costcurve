@@ -78,7 +78,7 @@ Key: `costcurve_data`
       {
         id: string,           // "<storeId>_<timestamp>_<random>"
         date: string,         // ISO 8601
-        total: number,        // trip total in USD
+        total: number,        // trip total in the store's currency
         storeName: string,    // e.g. "Costco - ANYTOWN"
         items: [{
           name: string,
@@ -199,6 +199,16 @@ An adapter's `charts` list decides what the popup shows: `spending`, `topItems` 
 - API: `GET https://api.target.com/post_orders/v1/orders/history` (list) and `/post_orders/v1/<order_number>` (items and prices)
 - Auth: login cookies + `x-api-key`, a public key found in the page's inline config
 - Online orders only. In-store purchases use a different endpoint, `guest_order_aggregations/v1/order_history` with `order_purchase_type=STORE`
+- Dedup key: `metadata.orderId`
+
+### Zepto
+- Charges in rupees: the adapter sets `currencySymbol`. Records do not store a currency
+- Zepto's order API needs signed requests. Do not imitate the signature: `zepto.content.js` opens Zepto's own pages in an invisible frame and reads what they show
+- List: `/account/orders`, one `[data-testid="order-card"]` per order. Items: `/order/<id>`, one `[data-testid="order-item-tile"]` per item
+- The frame must be in the visible area and the tab in front, or the rest of the page never loads. "Bill Summary" comes after the items, so it marks them complete
+- An item's price is for the whole line, after vouchers. Order totals include fees
+- Only delivered orders are saved. The 12 newest are returned at once, older ones as `RECORDS_BATCH`
+- Paging of long lists is only tested on fake pages
 - Dedup key: `metadata.orderId`
 
 ### CVS

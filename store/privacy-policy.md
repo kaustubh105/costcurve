@@ -1,6 +1,6 @@
 # CostCurve privacy policy
 
-Effective December 22, 2026
+Effective December 24, 2026
 
 CostCurve is a Chrome extension that charts your own purchases and utility bills. Your data stays in your browser. The developer never receives it.
 
@@ -10,7 +10,7 @@ When you open CostCurve, it checks whether the current tab is a site it supports
 
 When you click refresh, it reads your history from that site, using the login you already have in your browser:
 
-- **Costco, Amazon, Whole Foods Market, CVS and Target:** purchase dates, totals, item names, prices, quantities, order or receipt numbers, and details such as the shop, taxes and discounts.
+- **Costco, Amazon, Whole Foods Market, CVS, Target and Zepto:** purchase dates, totals, item names, prices, quantities, order or receipt numbers, and details such as the shop, taxes and discounts.
 - **City of Palo Alto Utilities and Silicon Valley Power:** bill dates, amounts, and electricity or gas use.
 
 To request this, CostCurve uses the site's own login token or cookies. They are used only for requests to that site, and CostCurve does not save them. It never asks for or sees your passwords.

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CostCurve",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "See how your spending, item prices and utility bills change over time, using your own order and billing history.",
   "permissions": [
     "storage",
@@ -13,6 +13,7 @@
     "https://www.wholefoodsmarket.com/*",
     "https://www.cvs.com/*",
     "https://www.target.com/*",
+    "https://www.zepto.com/*",
     "https://mycpau.cityofpaloalto.org/*",
     "https://mua.santaclaraca.gov/*"
   ],
